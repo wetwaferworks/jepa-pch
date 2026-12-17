@@ -87,6 +87,198 @@ static int bws_targets(bws *ws, jp_encoder *teacher_enc,
     return 0;
 }
 
+/* ---- periodic resume state --------------------------------------
+ * Campaign robustness: the bench host restarts without warning and
+ * a branch run is tens of minutes, so every JP_G2D_SAVE_EVERY steps
+ * the FULL training state is serialized to <out>/resume_state.bin
+ * (written to a .tmp sibling, then renamed into place). Relaunching
+ * the same command into the same directory resumes from the last
+ * saved state, bit-identical to an uninterrupted run: the sampler
+ * is exactly the (rng, order, in_epoch) triple, and every other
+ * stateful object (weights, Adam moments, EMA teacher) is in the
+ * file. A completed run keeps its resume_state.bin as provenance;
+ * it is never read once manifest.json exists. */
+#define JP_G2D_SAVE_EVERY 250
+#define JP_G2D_RESUME_MAGIC 0x4A325253u /* "J2RS" */
+
+static int branch_resume_save(const char *out_dir, uint64_t eff_seed,
+                              long step, long steps_target,
+                              const jp_rng *rng, const int *order,
+                              int in_epoch, int pairs_per_epoch,
+                              jp_encoder *enc, jp_predictor *pred,
+                              jp_teacher *teacher, long enc_n, long pred_n) {
+    char tmp[1200], dst[1200];
+    snprintf(tmp, sizeof tmp, "%s/resume_state.bin.tmp", out_dir);
+    snprintf(dst, sizeof dst, "%s/resume_state.bin", out_dir);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return -1;
+    int rc = 0;
+    uint32_t magic = JP_G2D_RESUME_MAGIC;
+    int64_t st = step, tg = steps_target;
+    int32_t ie = in_epoch, ppe = pairs_per_epoch;
+    rc |= fwrite(&magic, 4, 1, f) != 1;
+    rc |= fwrite(&eff_seed, 8, 1, f) != 1;
+    rc |= fwrite(&st, 8, 1, f) != 1;
+    rc |= fwrite(&tg, 8, 1, f) != 1;
+    rc |= fwrite(&ie, 4, 1, f) != 1;
+    rc |= fwrite(&ppe, 4, 1, f) != 1;
+    rc |= fwrite(rng->s, 8, 4, f) != 4;
+    rc |= fwrite(order, sizeof(int), (size_t)pairs_per_epoch, f) !=
+          (size_t)pairs_per_epoch;
+    float *em, *ev, *pm, *pv;
+    jp_encoder_optim_state(enc, &em, &ev);
+    jp_predictor_optim_state(pred, &pm, &pv);
+    const float *tw = jp_teacher_weights(teacher, NULL);
+    rc |= fwrite(jp_encoder_weights(enc), sizeof(float), (size_t)enc_n, f) != (size_t)enc_n;
+    rc |= fwrite(jp_predictor_weights(pred), sizeof(float), (size_t)pred_n, f) != (size_t)pred_n;
+    rc |= fwrite(tw, sizeof(float), (size_t)enc_n, f) != (size_t)enc_n;
+    rc |= fwrite(em, sizeof(float), (size_t)enc_n, f) != (size_t)enc_n;
+    rc |= fwrite(ev, sizeof(float), (size_t)enc_n, f) != (size_t)enc_n;
+    rc |= fwrite(pm, sizeof(float), (size_t)pred_n, f) != (size_t)pred_n;
+    rc |= fwrite(pv, sizeof(float), (size_t)pred_n, f) != (size_t)pred_n;
+    if (fclose(f) != 0) rc = 1;
+    if (rc) return -1;
+    return rename(tmp, dst);
+}
+
+/* Returns 1 when a matching resume state was loaded (and *step_out
+ * set), 0 when there is nothing to resume, -1 on a corrupt file. */
+static int branch_resume_load(const char *out_dir, uint64_t eff_seed,
+                              long steps_target, jp_rng *rng, int *order,
+                              int *in_epoch, int pairs_per_epoch,
+                              jp_encoder *enc, jp_predictor *pred,
+                              jp_teacher *teacher, long enc_n, long pred_n,
+                              long *step_out) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/resume_state.bin", out_dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    uint32_t magic = 0;
+    uint64_t es = 0;
+    int64_t st = 0, tg = 0;
+    int32_t ie = 0, ppe = 0;
+    int ok = fread(&magic, 4, 1, f) == 1 && magic == JP_G2D_RESUME_MAGIC &&
+             fread(&es, 8, 1, f) == 1 && es == eff_seed &&
+             fread(&st, 8, 1, f) == 1 &&
+             fread(&tg, 8, 1, f) == 1 && tg == steps_target &&
+             fread(&ie, 4, 1, f) == 1 &&
+             fread(&ppe, 4, 1, f) == 1 && ppe == pairs_per_epoch &&
+             st >= 0 && st < steps_target;
+    if (!ok) { fclose(f); return -1; }
+    if (fread(rng->s, 8, 4, f) != 4 ||
+        fread(order, sizeof(int), (size_t)pairs_per_epoch, f) !=
+            (size_t)pairs_per_epoch) {
+        fclose(f);
+        return -1;
+    }
+    float *buf = malloc(sizeof(float) * (size_t)(enc_n > pred_n ? enc_n : pred_n));
+    float *em, *ev, *pm, *pv;
+    jp_encoder_optim_state(enc, &em, &ev);
+    jp_predictor_optim_state(pred, &pm, &pv);
+    int rc = 0;
+    if (!buf) rc = 1;
+    if (!rc && (fread(buf, sizeof(float), (size_t)enc_n, f) != (size_t)enc_n ||
+                jp_encoder_set_weights(enc, buf, enc_n) != 0)) rc = 1;
+    if (!rc && (fread(buf, sizeof(float), (size_t)pred_n, f) != (size_t)pred_n ||
+                jp_predictor_set_weights(pred, buf, pred_n) != 0)) rc = 1;
+    if (!rc && (fread(buf, sizeof(float), (size_t)enc_n, f) != (size_t)enc_n ||
+                jp_teacher_init_from(teacher, buf, enc_n) != 0)) rc = 1;
+    if (!rc && fread(em, sizeof(float), (size_t)enc_n, f) != (size_t)enc_n) rc = 1;
+    if (!rc && fread(ev, sizeof(float), (size_t)enc_n, f) != (size_t)enc_n) rc = 1;
+    if (!rc && fread(pm, sizeof(float), (size_t)pred_n, f) != (size_t)pred_n) rc = 1;
+    if (!rc && fread(pv, sizeof(float), (size_t)pred_n, f) != (size_t)pred_n) rc = 1;
+    free(buf);
+    fclose(f);
+    if (rc) return -1;
+    *in_epoch = ie;
+    *step_out = (long)st;
+    return 1;
+}
+
+#define JP_G2D_FRESUME_MAGIC 0x4A324653u /* "J2FS" */
+
+static int fusion_resume_save(const char *out_dir, uint64_t fseed,
+                              long step, long steps_target,
+                              const jp_rng *rng, const int *scene_order,
+                              const int *tau_order, int n_scenes,
+                              int taus_per_scene, int si, int ti,
+                              jp_fusion *fus) {
+    char tmp[1200], dst[1200];
+    snprintf(tmp, sizeof tmp, "%s/resume_state.bin.tmp", out_dir);
+    snprintf(dst, sizeof dst, "%s/resume_state.bin", out_dir);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return -1;
+    long np = jp_fusion_param_count(fus);
+    float *m, *v;
+    jp_fusion_optim_state(fus, &m, &v);
+    uint32_t magic = JP_G2D_FRESUME_MAGIC;
+    int64_t st = step, tg = steps_target;
+    int32_t ns = n_scenes, tp = taus_per_scene, s32 = si, t32 = ti;
+    int rc = 0;
+    rc |= fwrite(&magic, 4, 1, f) != 1;
+    rc |= fwrite(&fseed, 8, 1, f) != 1;
+    rc |= fwrite(&st, 8, 1, f) != 1;
+    rc |= fwrite(&tg, 8, 1, f) != 1;
+    rc |= fwrite(&ns, 4, 1, f) != 1;
+    rc |= fwrite(&tp, 4, 1, f) != 1;
+    rc |= fwrite(&s32, 4, 1, f) != 1;
+    rc |= fwrite(&t32, 4, 1, f) != 1;
+    rc |= fwrite(rng->s, 8, 4, f) != 4;
+    rc |= fwrite(scene_order, sizeof(int), (size_t)n_scenes, f) != (size_t)n_scenes;
+    rc |= fwrite(tau_order, sizeof(int), (size_t)taus_per_scene, f) != (size_t)taus_per_scene;
+    rc |= fwrite(jp_fusion_weights(fus), sizeof(float), (size_t)np, f) != (size_t)np;
+    rc |= fwrite(m, sizeof(float), (size_t)np, f) != (size_t)np;
+    rc |= fwrite(v, sizeof(float), (size_t)np, f) != (size_t)np;
+    if (fclose(f) != 0) rc = 1;
+    if (rc) return -1;
+    return rename(tmp, dst);
+}
+
+static int fusion_resume_load(const char *out_dir, uint64_t fseed,
+                              long steps_target, jp_rng *rng,
+                              int *scene_order, int *tau_order,
+                              int n_scenes, int taus_per_scene,
+                              jp_fusion *fus, long *step_out,
+                              int *si_out, int *ti_out) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/resume_state.bin", out_dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    uint32_t magic = 0;
+    uint64_t fs = 0;
+    int64_t st = 0, tg = 0;
+    int32_t ns = 0, tp = 0, s32 = 0, t32 = 0;
+    int ok = fread(&magic, 4, 1, f) == 1 && magic == JP_G2D_FRESUME_MAGIC &&
+             fread(&fs, 8, 1, f) == 1 && fs == fseed &&
+             fread(&st, 8, 1, f) == 1 &&
+             fread(&tg, 8, 1, f) == 1 && tg == steps_target &&
+             fread(&ns, 4, 1, f) == 1 && ns == n_scenes &&
+             fread(&tp, 4, 1, f) == 1 && tp == taus_per_scene &&
+             fread(&s32, 4, 1, f) == 1 && fread(&t32, 4, 1, f) == 1 &&
+             st >= 0 && st < steps_target;
+    if (!ok) { fclose(f); return -1; }
+    long np = jp_fusion_param_count(fus);
+    float *m, *v;
+    jp_fusion_optim_state(fus, &m, &v);
+    int rc = 0;
+    if (fread(rng->s, 8, 4, f) != 4) rc = 1;
+    if (!rc && fread(scene_order, sizeof(int), (size_t)n_scenes, f) != (size_t)n_scenes) rc = 1;
+    if (!rc && fread(tau_order, sizeof(int), (size_t)taus_per_scene, f) != (size_t)taus_per_scene) rc = 1;
+    float *buf = malloc(sizeof(float) * (size_t)np);
+    if (!buf) rc = 1;
+    if (!rc && (fread(buf, sizeof(float), (size_t)np, f) != (size_t)np ||
+                jp_fusion_set_weights(fus, buf, np) != 0)) rc = 1;
+    if (!rc && fread(m, sizeof(float), (size_t)np, f) != (size_t)np) rc = 1;
+    if (!rc && fread(v, sizeof(float), (size_t)np, f) != (size_t)np) rc = 1;
+    free(buf);
+    fclose(f);
+    if (rc) return -1;
+    *step_out = (long)st;
+    *si_out = s32;
+    *ti_out = t32;
+    return 1;
+}
+
 static double bws_eval_loss(bws *ws, jp_encoder *enc, jp_predictor *pred,
                             jp_encoder *teacher_enc, const jp_split_data *sd) {
     double total = 0.0;
@@ -194,26 +386,52 @@ int jp_g2d_train_branch(const char *config_path, const char *branch_id,
     snprintf(metrics_path, sizeof metrics_path, "%s/metrics.jsonl", out_dir);
     snprintf(ckpt_path, sizeof ckpt_path, "%s/checkpoint.bin", out_dir);
     snprintf(manifest_path, sizeof manifest_path, "%s/manifest.json", out_dir);
-    FILE *metrics = fopen(metrics_path, "wb");
+
+    /* resume state (see branch_resume_save): restored before the
+     * metrics file is opened so a resumed run appends */
+    long resume_step = 0;
+    int resumed = 0;
+    int pairs_per_epoch = steps > 0
+        ? train_sd->n_scenes * (train_sd->T - 1) : 0;
+    int *order = NULL;
+    jp_rng rng;
+    int in_epoch = 0;
+    if (steps > 0) {
+        order = malloc(sizeof(int) * (size_t)pairs_per_epoch);
+        if (!order) return 1;
+        for (int i = 0; i < pairs_per_epoch; i++) order[i] = i;
+        jp_rng_seed(&rng, eff_seed * 1000003ull + 17ull);
+        in_epoch = pairs_per_epoch;
+        int rl = branch_resume_load(out_dir, eff_seed, steps, &rng, order,
+                                    &in_epoch, pairs_per_epoch, enc, pred,
+                                    teacher, enc_n, pred_n, &resume_step);
+        if (rl < 0) {
+            fprintf(stderr, "train-branch: corrupt resume state in %s; "
+                            "refusing to continue\n", out_dir);
+            return 1;
+        }
+        resumed = rl == 1;
+        if (resumed)
+            printf("%s: resuming at step %ld of %ld\n", branch_id,
+                   resume_step, steps);
+    }
+    FILE *metrics = fopen(metrics_path, resumed ? "ab" : "wb");
     if (!metrics) return 1;
 
     if (steps > 0) {
-        int pairs_per_epoch = train_sd->n_scenes * (train_sd->T - 1);
-        int *order = malloc(sizeof(int) * (size_t)pairs_per_epoch);
-        for (int i = 0; i < pairs_per_epoch; i++) order[i] = i;
-        jp_rng rng;
-        jp_rng_seed(&rng, eff_seed * 1000003ull + 17ull);
         long sampler_offset = 0;
-        int in_epoch = pairs_per_epoch;
         const float *tw;
         long tw_n;
-        double loss0 = bws_eval_loss(&ws, enc, pred, teacher_enc, train_sd);
-        fprintf(metrics, "{\"arm\":\"%s\",\"event\":\"init\",\"step\":0,"
-                         "\"train_loss\":%.8g}\n", branch_id, loss0);
-        printf("%s: initial train loss %.6f (D %d, Q %d, N %d, steps %ld, "
-               "eff seed %llu)\n", branch_id, loss0, D, Q, N, steps,
-               (unsigned long long)eff_seed);
-        for (long step = 1; step <= steps; step++) {
+        if (!resumed) {
+            double loss0 = bws_eval_loss(&ws, enc, pred, teacher_enc,
+                                         train_sd);
+            fprintf(metrics, "{\"arm\":\"%s\",\"event\":\"init\",\"step\":0,"
+                             "\"train_loss\":%.8g}\n", branch_id, loss0);
+            printf("%s: initial train loss %.6f (D %d, Q %d, N %d, "
+                   "steps %ld, eff seed %llu)\n", branch_id, loss0, D, Q,
+                   N, steps, (unsigned long long)eff_seed);
+        }
+        for (long step = resume_step + 1; step <= steps; step++) {
             if (in_epoch >= pairs_per_epoch) {
                 for (int i = pairs_per_epoch - 1; i > 0; i--) {
                     int j = jp_rng_int(&rng, i + 1);
@@ -297,6 +515,10 @@ int jp_g2d_train_branch(const char *config_path, const char *branch_id,
                 printf("%s step %ld: train pair loss %.6f, val loss %.6f\n",
                        branch_id, step, loss, vloss);
             }
+            if (step % JP_G2D_SAVE_EVERY == 0 && step < steps)
+                branch_resume_save(out_dir, eff_seed, step, steps, &rng,
+                                   order, in_epoch, pairs_per_epoch,
+                                   enc, pred, teacher, enc_n, pred_n);
         }
         free(order);
         (void)sampler_offset;
@@ -624,8 +846,7 @@ int jp_g2d_train_fusion(const char *config_path, const char *arm_id,
     snprintf(metrics_path, sizeof metrics_path, "%s/metrics.jsonl", out_dir);
     snprintf(ckpt_path, sizeof ckpt_path, "%s/fusion.bin", out_dir);
     snprintf(manifest_path, sizeof manifest_path, "%s/manifest.json", out_dir);
-    FILE *metrics = fopen(metrics_path, "wb");
-    if (!metrics) return 1;
+    FILE *metrics = NULL; /* opened after the resume attempt below */
 
     int T = train_l.sd.T;
     int n_scenes = train_l.sd.n_scenes;
@@ -643,39 +864,80 @@ int jp_g2d_train_fusion(const char *config_path, const char *arm_id,
     jp_rng rng;
     jp_rng_seed(&rng, (uint64_t)seed * 1000003ull + 999983ull);
 
-    double loss0 = fws_eval_split(&ws, fus, val_datas, JP_SPLIT_VAL);
-    fprintf(metrics, "{\"arm\":\"%s\",\"event\":\"init\",\"fusion\":\"%s\","
-                     "\"step\":0,\"val_loss\":%.8g}\n",
-            arm_id, kind_name, loss0);
-    printf("%s/%s: initial val fusion loss %.6f (K %d, steps %ld, "
-           "dropout %.2f)\n", arm_id, kind_name, loss0, K, steps, dropout_p);
-
+    /* resume state (see fusion_resume_save): the sampler state is
+     * (rng, scene_order, tau_order, si, ti); caches are rebuilt
+     * deterministically for the resumed scene */
     long step = 0;
+    int resume_si = -1, resume_ti = -1, resumed = 0;
+    {
+        int rl = fusion_resume_load(out_dir, fseed, steps, &rng,
+                                    scene_order, tau_order, n_scenes,
+                                    taus_per_scene, fus, &step,
+                                    &resume_si, &resume_ti);
+        if (rl < 0) {
+            fprintf(stderr, "train-fusion: corrupt resume state in %s; "
+                            "refusing to continue\n", out_dir);
+            return 1;
+        }
+        resumed = rl == 1;
+        if (resumed)
+            printf("%s/%s: resuming at step %ld of %ld\n", arm_id,
+                   kind_name, step, steps);
+    }
+    metrics = fopen(metrics_path, resumed ? "ab" : "wb");
+    if (!metrics) return 1;
+    if (!resumed) {
+        double loss0 = fws_eval_split(&ws, fus, val_datas, JP_SPLIT_VAL);
+        fprintf(metrics, "{\"arm\":\"%s\",\"event\":\"init\",\"fusion\":\"%s\","
+                         "\"step\":0,\"val_loss\":%.8g}\n",
+                arm_id, kind_name, loss0);
+        printf("%s/%s: initial val fusion loss %.6f (K %d, steps %ld, "
+               "dropout %.2f)\n", arm_id, kind_name, loss0, K, steps,
+               dropout_p);
+    }
+
     int done = 0;
+    int first_epoch = resumed;
     jp_g2d_scene_cache caches_s[2];
     jp_g2d_scene_cache *caches[2] = { &caches_s[0], &caches_s[1] };
     const jp_g2d_branch_data *dd[2] = { &train_l, &train_r };
     while (!done) {
-        for (int i = 0; i < n_scenes; i++) scene_order[i] = i;
-        for (int i = n_scenes - 1; i > 0; i--) {
-            int j = jp_rng_int(&rng, i + 1);
-            int tmp = scene_order[i]; scene_order[i] = scene_order[j];
-            scene_order[j] = tmp;
+        int si_start = 0;
+        if (first_epoch) {
+            /* orders restored from the resume state; do not reshuffle */
+            si_start = resume_si;
+            first_epoch = 0;
+        } else {
+            for (int i = 0; i < n_scenes; i++) scene_order[i] = i;
+            for (int i = n_scenes - 1; i > 0; i--) {
+                int j = jp_rng_int(&rng, i + 1);
+                int tmp = scene_order[i]; scene_order[i] = scene_order[j];
+                scene_order[j] = tmp;
+            }
         }
-        for (int si = 0; si < n_scenes && !done; si++) {
+        for (int si = si_start; si < n_scenes && !done; si++) {
             int s = scene_order[si];
             for (int b = 0; b < 2; b++)
                 if (jp_g2d_scene_cache_build(models[b], &train_datas[b]->sd, s,
                                              &ws.grid, &cfg, &dp,
                                              caches[b]) != 0)
                     return 1;
-            for (int i = 0; i < taus_per_scene; i++) tau_order[i] = i + 1;
-            for (int i = taus_per_scene - 1; i > 0; i--) {
-                int j = jp_rng_int(&rng, i + 1);
-                int tmp = tau_order[i]; tau_order[i] = tau_order[j];
-                tau_order[j] = tmp;
+            int ti_start = 0;
+            if (resume_si == si && resume_ti >= 0) {
+                /* tau_order restored for this scene; skip its shuffle
+                 * and the samples already processed */
+                ti_start = resume_ti + 1;
+                resume_si = -1;
+                resume_ti = -1;
+            } else {
+                for (int i = 0; i < taus_per_scene; i++) tau_order[i] = i + 1;
+                for (int i = taus_per_scene - 1; i > 0; i--) {
+                    int j = jp_rng_int(&rng, i + 1);
+                    int tmp = tau_order[i]; tau_order[i] = tau_order[j];
+                    tau_order[j] = tmp;
+                }
             }
-            for (int ti = 0; ti < taus_per_scene && !done; ti++) {
+            for (int ti = ti_start; ti < taus_per_scene && !done; ti++) {
                 int tau = tau_order[ti];
                 if (jp_g2d_assemble(&def, models, caches, NULL, dd, NULL,
                                     &dp, JP_SPLIT_TRAIN, s, -1, tau,
@@ -743,6 +1005,10 @@ int jp_g2d_train_fusion(const char *config_path, const char *arm_id,
                            arm_id, kind_name, step, loss, vloss);
                 }
                 if (step >= steps) done = 1;
+                if (step % JP_G2D_SAVE_EVERY == 0 && step < steps)
+                    fusion_resume_save(out_dir, fseed, step, steps, &rng,
+                                       scene_order, tau_order, n_scenes,
+                                       taus_per_scene, si, ti, fus);
             }
             for (int b = 0; b < 2; b++) jp_g2d_scene_cache_free(caches[b]);
         }
