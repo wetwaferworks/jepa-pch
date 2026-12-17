@@ -801,15 +801,24 @@ int jp_g2d_evaluate_arm(const char *config_path, const char *arm_id,
                          mae_cnt ? mae_const_sum / mae_cnt / depth_range : 0.0);
         jp_jw_key_double(&w, "depth_mae_norm_metadata",
                          mae_cnt ? mae_meta_sum / mae_cnt / depth_range : 0.0);
+        /* jp_jw enforces ascending keys: "observed" sorts before
+         * "occluded" (b < c) in both the normalized and raw groups */
+        jp_jw_key_double(&w, "depth_mae_norm_observed",
+                         mae_obs_cnt ? mae_obs_sum / mae_obs_cnt / depth_range
+                                     : 0.0);
         jp_jw_key_double(&w, "depth_mae_norm_occluded",
                          mae_occ_cnt ? mae_occ_sum / mae_occ_cnt / depth_range
                                      : 0.0);
         jp_jw_key_double(&w, "depth_mae_norm_raw",
                          mae_cnt ? mae_raw_sum / mae_cnt / depth_range : 0.0);
-        jp_jw_key_double(&w, "depth_mae_occluded",
-                         mae_occ_cnt ? mae_occ_sum / mae_occ_cnt : 0.0);
+        jp_jw_key_double(&w, "depth_mae_norm_unobserved",
+                         mae_unobs_cnt
+                             ? mae_unobs_sum / mae_unobs_cnt / depth_range
+                             : 0.0);
         jp_jw_key_double(&w, "depth_mae_observed",
                          mae_obs_cnt ? mae_obs_sum / mae_obs_cnt : 0.0);
+        jp_jw_key_double(&w, "depth_mae_occluded",
+                         mae_occ_cnt ? mae_occ_sum / mae_occ_cnt : 0.0);
         jp_jw_key_double(&w, "depth_mae_persistence",
                          pers_cnt ? pers_sum / pers_cnt : 0.0);
         jp_jw_key_double(&w, "depth_mae_raw",
@@ -819,8 +828,8 @@ int jp_g2d_evaluate_arm(const char *config_path, const char *arm_id,
         jp_jw_key_str(&w, "fit_split", "train");
         jp_jw_key_double(&w, "lambda", lambda);
         jp_jw_key_int(&w, "n_cells", mae_cnt);
-        jp_jw_key_int(&w, "n_cells_occluded", mae_occ_cnt);
         jp_jw_key_int(&w, "n_cells_observed", mae_obs_cnt);
+        jp_jw_key_int(&w, "n_cells_occluded", mae_occ_cnt);
         jp_jw_key_int(&w, "n_cells_unobserved", mae_unobs_cnt);
         jp_jw_key_double(&w, "occupancy_iou", occ_iou);
         jp_jw_key_double(&w, "order_accuracy",
