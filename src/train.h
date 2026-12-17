@@ -26,4 +26,20 @@ int jp_train_run(const char *config_path, const char *arm,
 void jp_train_set_snapshot_plan(const long *steps, int n_steps,
                                 const char *root_dir);
 
+/* Gate G2.2 replay resilience: resume a B1 run from a snapshot
+ * directory (one written by the snapshot plan above). The full
+ * training state is restored from the snapshot's checkpoint:
+ * weights, teacher, optimizer moments, sampler RNG state and
+ * sampler offset. The sampler's current epoch order is
+ * reconstructed by replaying the epoch shuffles from the
+ * sampler seed (the sampler RNG is consumed by shuffles only);
+ * the reconstruction is verified against the checkpoint's saved
+ * RNG state and the run aborts if it does not match. Whether a
+ * resumed run is the SAME trajectory as the run it continues is
+ * decided afterwards by the frozen acceptance rule (final
+ * checkpoint byte identity plus per-record metrics identity),
+ * never assumed here. Call before jp_train_run; NULL disables
+ * (the default). B1 only. */
+void jp_train_set_resume_dir(const char *snapshot_dir);
+
 #endif /* JEPA_TRAIN_H */

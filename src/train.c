@@ -192,6 +192,14 @@ static int snap_planned(long step) {
     return 0;
 }
 
+static char g_resume_dir[1200] = "";
+
+void jp_train_set_resume_dir(const char *snapshot_dir) {
+    g_resume_dir[0] = '\0';
+    if (snapshot_dir)
+        snprintf(g_resume_dir, sizeof g_resume_dir, "%s", snapshot_dir);
+}
+
 typedef struct {
     const char *config_path, *arm, *config_sha, *dataset_dir;
     const char *dataset_manifest_sha, *git_commit;
@@ -209,7 +217,7 @@ static int save_snapshot(const snap_ctx *sc, long step,
                          jp_encoder *enc, jp_predictor *pred,
                          jp_teacher *teacher, long enc_n, long pred_n,
                          const jp_rng *rng, long sampler_offset) {
-    char dir[1200], path[1300];
+    char dir[1400], path[1500];
     snprintf(dir, sizeof dir, "%s/step-%ld", g_snap_root, step);
     {
         struct stat st;
@@ -457,6 +465,80 @@ int jp_train_run(const char *config_path, const char *arm,
         jp_rng_seed(&rng, (uint64_t)seed * 1000003ull + 17ull);
         long sampler_offset = 0;
         int in_epoch = pairs_per_epoch; /* forces a shuffle at step 1 */
+        long start_step = 1;
+        int resumed = 0;
+
+        /* G2.2 replay resilience: restore the full training
+         * state from a snapshot checkpoint and continue. See
+         * jp_train_set_resume_dir in train.h. The sampler order
+         * of the current epoch is reconstructed by replaying
+         * the shuffles from the sampler seed; the replayed RNG
+         * state must equal the checkpoint's saved state. */
+        if (g_resume_dir[0]) {
+            char rpath[1300];
+            snprintf(rpath, sizeof rpath, "%s/checkpoint.bin", g_resume_dir);
+            jp_checkpoint rck;
+            if (jp_checkpoint_load(rpath, &rck) != 0) {
+                fprintf(stderr, "train: cannot load resume checkpoint %s\n",
+                        rpath);
+                return 2;
+            }
+            if (rck.training_seed != (uint64_t)seed || rck.d_model != D ||
+                rck.n_queries != Q || rck.enc_n != enc_n ||
+                rck.pred_n != pred_n || !rck.has_optim || rck.step <= 0 ||
+                rck.step >= steps || rck.sampler_offset != rck.step) {
+                fprintf(stderr, "train: resume checkpoint does not match "
+                                "this run (seed, shape, step or offset)\n");
+                jp_checkpoint_free(&rck);
+                return 2;
+            }
+            if (jp_encoder_set_weights(enc, rck.enc_w, rck.enc_n) != 0 ||
+                jp_predictor_set_weights(pred, rck.pred_w, rck.pred_n) != 0 ||
+                jp_teacher_init_from(teacher, rck.teacher_w, rck.enc_n) != 0) {
+                jp_checkpoint_free(&rck);
+                return 1;
+            }
+            float *em, *ev, *pm, *pv;
+            jp_encoder_optim_state(enc, &em, &ev);
+            jp_predictor_optim_state(pred, &pm, &pv);
+            memcpy(em, rck.enc_m, sizeof(float) * (size_t)enc_n);
+            memcpy(ev, rck.enc_v, sizeof(float) * (size_t)enc_n);
+            memcpy(pm, rck.pred_m, sizeof(float) * (size_t)pred_n);
+            memcpy(pv, rck.pred_v, sizeof(float) * (size_t)pred_n);
+            memcpy(rng.s, rck.rng_state, sizeof rng.s);
+            sampler_offset = rck.sampler_offset;
+            /* Reconstruct the current epoch's pair order. */
+            long epoch = (rck.step - 1) / pairs_per_epoch;
+            jp_rng srng;
+            jp_rng_seed(&srng, (uint64_t)seed * 1000003ull + 17ull);
+            int *tmp_order = malloc(sizeof(int) * (size_t)pairs_per_epoch);
+            if (!tmp_order) { jp_checkpoint_free(&rck); return 1; }
+            for (long e = 0; e <= epoch; e++) {
+                for (int i = 0; i < pairs_per_epoch; i++) tmp_order[i] = i;
+                for (int i = pairs_per_epoch - 1; i > 0; i--) {
+                    int j = jp_rng_int(&srng, i + 1);
+                    int t2 = tmp_order[i]; tmp_order[i] = tmp_order[j];
+                    tmp_order[j] = t2;
+                }
+            }
+            if (memcmp(srng.s, rck.rng_state, sizeof srng.s) != 0) {
+                fprintf(stderr, "train: sampler reconstruction does not "
+                                "reproduce the checkpoint RNG state; "
+                                "refusing to resume\n");
+                free(tmp_order);
+                jp_checkpoint_free(&rck);
+                return 1;
+            }
+            memcpy(order, tmp_order, sizeof(int) * (size_t)pairs_per_epoch);
+            free(tmp_order);
+            in_epoch = (int)(rck.step - epoch * pairs_per_epoch);
+            start_step = rck.step + 1;
+            resumed = 1;
+            printf("B1: resumed from %s at step %ld "
+                   "(sampler reconstruction verified)\n",
+                   g_resume_dir, rck.step);
+            jp_checkpoint_free(&rck);
+        }
 
         /* G2.2: snapshot context and the step-0 (initialization)
          * capture. The state here is the pristine init: encoder,
@@ -478,25 +560,27 @@ int jp_train_run(const char *config_path, const char *arm,
         sctx.lr = lr; sctx.wd = wd; sctx.clip = clip; sctx.tau = tau;
         sctx.valid_tokens_mean = train_sd.valid_tokens_mean;
         sctx.pixel_reads_mean = train_sd.pixel_reads_mean;
-        if (g_snap_n > 0 && snap_planned(0)) {
+        if (!resumed && g_snap_n > 0 && snap_planned(0)) {
             if (save_snapshot(&sctx, 0, enc, pred, teacher, enc_n,
                               pred_n, &rng, sampler_offset) != 0)
                 return 1;
         }
 
-        double loss0 = eval_split_loss(&ws, enc, pred, teacher_enc, &train_sd);
-        /* At init, teacher_enc (same seed) and the teacher buffer
-         * both hold exactly the context encoder's initial weights,
-         * so this first evaluation is consistent. Later evals sync
-         * teacher_enc from the teacher buffer explicitly. */
-        fprintf(metrics, "{\"arm\":\"B1\",\"event\":\"init\",\"step\":0,"
-                         "\"train_loss\":%.8g}\n", loss0);
-        printf("B1: initial train loss %.6f (D %d, Q %d, N %d, steps %ld)\n",
-               loss0, D, Q, N, steps);
+        if (!resumed) {
+            double loss0 = eval_split_loss(&ws, enc, pred, teacher_enc, &train_sd);
+            /* At init, teacher_enc (same seed) and the teacher buffer
+             * both hold exactly the context encoder's initial weights,
+             * so this first evaluation is consistent. Later evals sync
+             * teacher_enc from the teacher buffer explicitly. */
+            fprintf(metrics, "{\"arm\":\"B1\",\"event\":\"init\",\"step\":0,"
+                             "\"train_loss\":%.8g}\n", loss0);
+            printf("B1: initial train loss %.6f (D %d, Q %d, N %d, steps %ld)\n",
+                   loss0, D, Q, N, steps);
+        }
 
         const float *tw;
         long tw_n;
-        for (long step = 1; step <= steps; step++) {
+        for (long step = start_step; step <= steps; step++) {
             if (in_epoch >= pairs_per_epoch) {
                 for (int i = pairs_per_epoch - 1; i > 0; i--) {
                     int j = jp_rng_int(&rng, i + 1);

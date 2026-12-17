@@ -103,6 +103,7 @@ int main(int argc, char **argv) {
         const char *out = arg_value(argc, argv, "--out", NULL);
         const char *snap_root = arg_value(argc, argv, "--snap-root", NULL);
         const char *snap_steps = arg_value(argc, argv, "--snap-steps", NULL);
+        const char *resume = arg_value(argc, argv, "--resume", NULL);
         if (!arm || !seed_s || !out || !snap_root || !snap_steps) return usage();
         long steps[32];
         int n = 0;
@@ -113,6 +114,7 @@ int main(int argc, char **argv) {
             steps[n++] = strtol(tok, NULL, 10);
         if (n == 0) return usage();
         jp_train_set_snapshot_plan(steps, n, snap_root);
+        jp_train_set_resume_dir(resume);
         return jp_train_run(cfg_path, arm, strtoul(seed_s, NULL, 10), out);
     }
     if (strcmp(cmd, "probe22") == 0) {
@@ -125,8 +127,9 @@ int main(int argc, char **argv) {
     if (strcmp(cmd, "diag22") == 0) {
         const char *run = arg_value(argc, argv, "--run", NULL);
         const char *drift = arg_value(argc, argv, "--drift-vs", NULL);
+        const char *out_name = arg_value(argc, argv, "--out-name", "diag22.json");
         if (!run) return usage();
-        return jp_diag22_run(run, drift);
+        return jp_diag22_run(run, drift, out_name);
     }
     if (strcmp(cmd, "boot22") == 0) {
         const char *csv = arg_value(argc, argv, "--csv", NULL);
