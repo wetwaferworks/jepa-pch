@@ -68,8 +68,12 @@ CPU in seconds and needs no network.
 ```
 
 `dataset` and `visualize` are implemented (gates G0/G1). `train` and
-`evaluate` belong to gate G2 and later; until then they print an
-honest NOT RUN status and exit with code 3.
+`evaluate` are implemented (gate G2): `train` runs arm B0 (constant
+predictor) or B1 (single JEPA, uniform retina) and writes a run
+directory with config snapshot, metrics, checkpoint and manifest;
+`evaluate` replays a frozen run on a split and reports the latent
+losses, the separate scene/time mismatch controls, non-collapse
+diagnostics and the frozen depth probes.
 
 ## Layout
 
@@ -78,8 +82,9 @@ configs/     smoke and reference presets (.conf)
 data/        generated datasets and manifests (git-ignored output)
 docs/        the brief and gate reports
 results/     run outputs and evidence images (git-ignored output)
-src/         all C sources; learning-side modules are interface
-             headers only until their gates (G2 and later)
+src/         all C sources; the learning core (encoder, predictor,
+             EMA teacher, losses, probes, train/evaluate drivers)
+             landed at G2
 tests/       the C test runner and its checks
 ```
 
@@ -87,7 +92,14 @@ tests/       the C test runner and its checks
 
 - **G0 (charter / setup):** see docs/G0-G1-REPORT-2026-12-16.md.
 - **G1 (sensor correctness):** see docs/G0-G1-REPORT-2026-12-16.md.
-- G2 and later gates proceed only on JD's ruling.
+- **G2 (JEPA baseline, arms B0/B1):** INCONCLUSIVE, see
+  docs/G2-REPORT-2026-12-16.md. Latent learning is strong at both
+  tiers (explained variance 0.98 smoke / 0.97 pilot against the
+  train-fitted constant, no collapse, clean mismatch controls);
+  the frozen depth probe does not yet beat the random-feature
+  control, so the gate's probe condition for escalating is not
+  established.
+- G3 and later gates proceed only on JD's ruling.
 
 ## Limitations
 
@@ -96,8 +108,10 @@ tests/       the C test runner and its checks
   to produce falsifiable sensor evidence, not pretty pictures.
 - Render hashes are reproducible on a given machine; cross-device
   byte identity is not claimed (brief section 4).
-- No learning results exist yet. Any claim about the hypotheses
-  before the gates that test them would be fiction.
+- Learning results exist only at gate G2 (arms B0/B1, one seed,
+  smoke and bench-pilot tiers) and are reported, with their
+  limits, in docs/G2-REPORT-2026-12-16.md. The hypotheses
+  themselves are not tested until the gates that test them.
 
 ## Credits
 
