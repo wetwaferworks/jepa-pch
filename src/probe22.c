@@ -2,12 +2,14 @@
  * collection and fitting machinery mirrors probe21.c function
  * for function; the additions are the per-scene dump and the
  * common-reference readout described in the header. */
+#define _POSIX_C_SOURCE 200809L /* truncate(), for the row cache */
 #include "probe22.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "encoder.h"
 #include "jsonw.h"
@@ -264,6 +266,210 @@ void jp_ridge_multi_predict(const double *W, const double *fmean,
     }
 }
 
+/* ---------------- resumable collection cache ----------------
+ * The bench kills long jobs. Collection is the expensive part
+ * of probe22 and it is a pure function of (checkpoint, split,
+ * reference), so collected rows are cached per scene under
+ * <run_dir>/probe22_cache_<split>/ and a restarted run resumes
+ * at the first uncollected scene. Cached rows are appended in
+ * exactly the order fresh collection produces them; fitting and
+ * evaluation downstream are untouched, and the cache validates
+ * itself: a state header must match this run's seed, step, D
+ * and reference step, and every source in a pass must preload
+ * the same row count, else the cache is discarded whole. */
+
+static void rows22_reset(rows22 *r) {
+    int d = r->d;
+    rows22_free(r);
+    r->d = d;
+}
+
+static int rows22_append(rows22 *dst, const rows22 *src) {
+    for (long i = 0; i < src->n; i++)
+        if (rows22_push(dst, src->X + (size_t)i * src->d, src->yd[i],
+                        src->okd[i], src->yi[i], src->oki[i],
+                        src->scene[i]) != 0)
+            return -1;
+    return 0;
+}
+
+static int refrows_append(refrows *dst, const refrows *src) {
+    for (long i = 0; i < src->n; i++)
+        if (refrows_push(dst, src->Y + (size_t)i * src->D, src->ok[i]) != 0)
+            return -1;
+    return 0;
+}
+
+static int cache_write_rows(const char *path, const rows22 *r) {
+    FILE *f = fopen(path, "ab");
+    if (!f) return -1;
+    for (long i = 0; i < r->n; i++) {
+        int sc = r->scene[i];
+        if (fwrite(r->X + (size_t)i * r->d, sizeof(float), (size_t)r->d, f) != (size_t)r->d ||
+            fwrite(&r->yd[i], sizeof(float), 1, f) != 1 ||
+            fwrite(&r->yi[i], sizeof(float), 1, f) != 1 ||
+            fwrite(&r->okd[i], 1, 1, f) != 1 ||
+            fwrite(&r->oki[i], 1, 1, f) != 1 ||
+            fwrite(&sc, sizeof(int), 1, f) != 1) {
+            fclose(f);
+            return -1;
+        }
+    }
+    return fclose(f) == 0 ? 0 : -1;
+}
+
+/* Load cached rows for scenes [0, max_scene). Rows are stored
+ * in scene order; reading stops at the first row of a later
+ * scene, so a file that holds one scene more than the state
+ * file (killed between the row flush and the state write) is
+ * still consistent. */
+static int cache_load_rows(const char *path, rows22 *r, int max_scene) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    float *x = malloc(sizeof(float) * (size_t)r->d);
+    if (!x) { fclose(f); return -1; }
+    int rc = 0;
+    for (;;) {
+        float yd, yi;
+        unsigned char okd, oki;
+        int sc;
+        size_t got = fread(x, sizeof(float), (size_t)r->d, f);
+        if (got == 0) break;
+        if (got != (size_t)r->d ||
+            fread(&yd, sizeof(float), 1, f) != 1 ||
+            fread(&yi, sizeof(float), 1, f) != 1 ||
+            fread(&okd, 1, 1, f) != 1 ||
+            fread(&oki, 1, 1, f) != 1 ||
+            fread(&sc, sizeof(int), 1, f) != 1) {
+            rc = -1;
+            break;
+        }
+        if (sc >= max_scene) break;
+        if (rows22_push(r, x, yd, okd, yi, oki, sc) != 0) {
+            rc = -1;
+            break;
+        }
+    }
+    free(x);
+    fclose(f);
+    return rc;
+}
+
+static int cache_write_ref(const char *path, const refrows *r) {
+    FILE *f = fopen(path, "ab");
+    if (!f) return -1;
+    for (long i = 0; i < r->n; i++) {
+        if (fwrite(r->Y + (size_t)i * r->D, sizeof(float), (size_t)r->D, f) != (size_t)r->D ||
+            fwrite(&r->ok[i], 1, 1, f) != 1) {
+            fclose(f);
+            return -1;
+        }
+    }
+    return fclose(f) == 0 ? 0 : -1;
+}
+
+/* Load at most `limit` cached reference rows (the row count of
+ * the pass's source rows); extra records are ignored for the
+ * same kill-window reason as in cache_load_rows. */
+static int cache_load_ref(const char *path, refrows *r, long limit) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    float *y = malloc(sizeof(float) * (size_t)r->D);
+    if (!y) { fclose(f); return -1; }
+    int rc = 0;
+    while (r->n < limit) {
+        unsigned char ok;
+        size_t got = fread(y, sizeof(float), (size_t)r->D, f);
+        if (got == 0) break;
+        if (got != (size_t)r->D || fread(&ok, 1, 1, f) != 1 ||
+            refrows_push(r, y, ok) != 0) {
+            rc = -1;
+            break;
+        }
+    }
+    free(y);
+    fclose(f);
+    return rc;
+}
+
+typedef struct {
+    int scenes_done[2];
+    long fit_pairs, eval_pairs;
+    double depth_min, depth_max;
+} cache_state;
+
+static void cache_state_path(const char *cdir, char *out, size_t n) {
+    snprintf(out, n, "%s/state.txt", cdir);
+}
+
+static int cache_state_write(const char *cdir, const cache_state *st,
+                             long long seed, long step, int D,
+                             long ref_step) {
+    char path[1300], tmp[1400];
+    cache_state_path(cdir, path, sizeof path);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return -1;
+    fprintf(f, "v1\nseed %lld\nstep %ld\nD %d\nref_step %ld\n"
+               "fit_scenes %d\neval_scenes %d\nfit_pairs %ld\n"
+               "eval_pairs %ld\ndepth_min %.17g\ndepth_max %.17g\n",
+            seed, step, D, ref_step, st->scenes_done[0],
+            st->scenes_done[1], st->fit_pairs, st->eval_pairs,
+            st->depth_min, st->depth_max);
+    if (fclose(f) != 0) return -1;
+    return rename(tmp, path);
+}
+
+static int cache_state_read(const char *cdir, cache_state *st,
+                            long long seed, long step, int D,
+                            long ref_step) {
+    char path[1400];
+    cache_state_path(cdir, path, sizeof path);
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    long long s_seed = 0;
+    long s_step = -1, s_ref = -2;
+    int s_D = 0, ok = 1;
+    char key[64];
+    st->scenes_done[0] = st->scenes_done[1] = 0;
+    st->fit_pairs = st->eval_pairs = 0;
+    st->depth_min = 1e30;
+    st->depth_max = -1e30;
+    char line[256];
+    if (!fgets(line, sizeof line, f) || strcmp(line, "v1\n") != 0) ok = 0;
+    while (ok && fgets(line, sizeof line, f)) {
+        double dv;
+        long lv;
+        long long llv;
+        if (sscanf(line, "%63s", key) != 1) { ok = 0; break; }
+        if (strcmp(key, "seed") == 0) {
+            if (sscanf(line, "%*s %lld", &llv) != 1) ok = 0;
+            else s_seed = llv;
+        } else if (strcmp(key, "depth_min") == 0) {
+            if (sscanf(line, "%*s %lf", &dv) != 1) ok = 0;
+            else st->depth_min = dv;
+        } else if (strcmp(key, "depth_max") == 0) {
+            if (sscanf(line, "%*s %lf", &dv) != 1) ok = 0;
+            else st->depth_max = dv;
+        } else if (sscanf(line, "%*s %ld", &lv) == 1) {
+            if (strcmp(key, "step") == 0) s_step = lv;
+            else if (strcmp(key, "ref_step") == 0) s_ref = lv;
+            else if (strcmp(key, "D") == 0) s_D = (int)lv;
+            else if (strcmp(key, "fit_scenes") == 0) st->scenes_done[0] = (int)lv;
+            else if (strcmp(key, "eval_scenes") == 0) st->scenes_done[1] = (int)lv;
+            else if (strcmp(key, "fit_pairs") == 0) st->fit_pairs = lv;
+            else if (strcmp(key, "eval_pairs") == 0) st->eval_pairs = lv;
+            else ok = 0;
+        } else {
+            ok = 0;
+        }
+    }
+    fclose(f);
+    if (!ok || s_seed != seed || s_step != step || s_D != D || s_ref != ref_step)
+        return -1;
+    return 0;
+}
+
 /* ---------------- driver ---------------- */
 
 int jp_probe22_run(const char *run_dir, const char *split,
@@ -436,6 +642,115 @@ int jp_probe22_run(const char *run_dir, const char *split,
     double depth_min = 1e30, depth_max = -1e30;
     long fit_pairs = 0, eval_pairs = 0;
     int rc = 0;
+
+    /* Resumable collection cache: preload any scenes a killed
+     * earlier attempt already collected (see the cache section). */
+    char cdir[1200];
+    snprintf(cdir, sizeof cdir, "%s/probe22_cache_%s", run_dir,
+             JP_SPLIT_NAMES[split_id]);
+    cache_state cst;
+    memset(&cst, 0, sizeof cst);
+    cst.depth_min = 1e30;
+    cst.depth_max = -1e30;
+    int cache_ok = 0;
+    if (cache_state_read(cdir, &cst, training_seed_ll, ck.step, D,
+                         have_ref ? ref_step : -1) == 0 &&
+        (cst.scenes_done[0] > 0 || cst.scenes_done[1] > 0)) {
+        cache_ok = 1;
+        for (int p = 0; p < 2 && cache_ok; p++) {
+            rows22 *rows = p == 0 ? fit : ev;
+            refrows *rrows = p == 0 ? &rfit : &rev;
+            if (cst.scenes_done[p] <= 0) continue;
+            for (int src = 0; src < NSRC && cache_ok; src++) {
+                char rp[1400];
+                snprintf(rp, sizeof rp, "%s/%s_%s.bin", cdir,
+                         p == 0 ? "fit" : "eval", SRC_NAMES[src]);
+                if (cache_load_rows(rp, &rows[src],
+                                    cst.scenes_done[p]) != 0)
+                    cache_ok = 0;
+            }
+            if (cache_ok && have_ref) {
+                char rp[1400];
+                snprintf(rp, sizeof rp, "%s/%s_ref.bin", cdir,
+                         p == 0 ? "fit" : "eval");
+                if (cache_load_ref(rp, rrows, rows[0].n) != 0)
+                    cache_ok = 0;
+            }
+            if (cache_ok) {
+                for (int src = 1; src < NSRC; src++)
+                    if (rows[src].n != rows[0].n) cache_ok = 0;
+                if (have_ref && rrows->n != rows[0].n) cache_ok = 0;
+            }
+            if (cache_ok) {
+                /* Truncate each file to exactly the loaded rows:
+                 * a kill between a scene's row flush and its
+                 * state write can leave one extra scene in the
+                 * file, and appends must not duplicate it. */
+                for (int src = 0; src < NSRC; src++) {
+                    char rp[1400];
+                    snprintf(rp, sizeof rp, "%s/%s_%s.bin", cdir,
+                             p == 0 ? "fit" : "eval", SRC_NAMES[src]);
+                    long rec = (long)rows[src].d * 4 + 14;
+                    if (truncate(rp, rows[src].n * rec) != 0)
+                        fprintf(stderr, "probe22: cache truncate "
+                                        "failed for %s\n", rp);
+                }
+                if (have_ref) {
+                    char rp[1400];
+                    snprintf(rp, sizeof rp, "%s/%s_ref.bin", cdir,
+                             p == 0 ? "fit" : "eval");
+                    long rec = (long)D * 4 + 1;
+                    if (truncate(rp, rrows->n * rec) != 0)
+                        fprintf(stderr, "probe22: cache truncate "
+                                        "failed for %s\n", rp);
+                }
+            }
+        }
+        if (cache_ok) {
+            depth_min = cst.depth_min;
+            depth_max = cst.depth_max;
+            fit_pairs = cst.fit_pairs;
+            eval_pairs = cst.eval_pairs;
+            fprintf(stderr, "probe22: cache resume (fit scenes %d, "
+                            "eval scenes %d)\n",
+                    cst.scenes_done[0], cst.scenes_done[1]);
+            fflush(stderr);
+        }
+    }
+    if (!cache_ok) {
+        memset(&cst, 0, sizeof cst);
+        cst.depth_min = 1e30;
+        cst.depth_max = -1e30;
+        for (int i = 0; i < NSRC; i++) {
+            rows22_reset(&fit[i]);
+            rows22_reset(&ev[i]);
+        }
+        refrows_free(&rfit);
+        refrows_free(&rev);
+        rfit.D = rev.D = D;
+        depth_min = 1e30;
+        depth_max = -1e30;
+        fit_pairs = eval_pairs = 0;
+        /* A discarded cache must not be appended to: remove any
+         * stale files so fresh collection starts from empty. */
+        for (int p = 0; p < 2; p++) {
+            for (int src = 0; src < NSRC; src++) {
+                char rp[1400];
+                snprintf(rp, sizeof rp, "%s/%s_%s.bin", cdir,
+                         p == 0 ? "fit" : "eval", SRC_NAMES[src]);
+                remove(rp);
+            }
+            char rp[1400];
+            snprintf(rp, sizeof rp, "%s/%s_ref.bin", cdir,
+                     p == 0 ? "fit" : "eval");
+            remove(rp);
+        }
+        char sp[1400];
+        cache_state_path(cdir, sp, sizeof sp);
+        remove(sp);
+    }
+    if (jp_run_mkdir_p(cdir) != 0) return 1;
+
     for (int pass = 0; pass < 2 && rc == 0; pass++) {
         const jp_split_data *sd = pass == 0 ? &train_sd : &eval_sd;
         const jp_truth_data *td = pass == 0 ? &train_td : &eval_td;
@@ -443,6 +758,13 @@ int jp_probe22_run(const char *run_dir, const char *split,
         rows22 *rows = pass == 0 ? fit : ev;
         refrows *rrows = pass == 0 ? &rfit : &rev;
         for (int s = 0; s < sd->n_scenes && rc == 0; s++) {
+            if (s < cst.scenes_done[pass]) continue;
+            rows22 tmp[NSRC];
+            refrows tref;
+            memset(tmp, 0, sizeof tmp);
+            memset(&tref, 0, sizeof tref);
+            tref.D = D;
+            for (int i = 0; i < NSRC; i++) tmp[i].d = rows[i].d;
             jp_scene sc;
             jp_scene_generate(&sc, jp_dataset_scene_seed(&dp, sd_split, s));
             for (int t = 0; t + 1 < sd->T && rc == 0; t++) {
@@ -505,7 +827,7 @@ int jp_probe22_run(const char *run_dir, const char *split,
                     for (int src = 0; src < NSRC; src++) {
                         if (src == SRC_COLOR) continue;
                         if (src == SRC_META) {
-                            if (rows22_push(&rows[src],
+                            if (rows22_push(&tmp[src],
                                             meta + (size_t)q * JP_QUERY_META,
                                             dlabel, okd, ilabel, oki, s) != 0)
                                 rc = 1;
@@ -514,25 +836,58 @@ int jp_probe22_run(const char *run_dir, const char *split,
                             for (int d = 0; d < D; d++) feat[d] = vec[d];
                             feat[D] = grid.center_norm[(size_t)q * 2 + 0];
                             feat[D + 1] = grid.center_norm[(size_t)q * 2 + 1];
-                            if (rows22_push(&rows[src], feat, dlabel, okd,
+                            if (rows22_push(&tmp[src], feat, dlabel, okd,
                                             ilabel, oki, s) != 0)
                                 rc = 1;
                         }
                     }
                     float crgb[3];
                     int cok = cell_color(sd, s, t + 1, q, &grid, crgb);
-                    if (rows22_push(&rows[SRC_COLOR], crgb, dlabel, okd && cok,
+                    if (rows22_push(&tmp[SRC_COLOR], crgb, dlabel, okd && cok,
                                     ilabel, oki && cok, s) != 0)
                         rc = 1;
                     if (have_ref) {
-                        if (refrows_push(rrows, ref_pool + (size_t)q * D,
+                        if (refrows_push(&tref, ref_pool + (size_t)q * D,
                                          ref_mask[q]) != 0)
                             rc = 1;
                     }
                 }
-                if (pass == 0) fit_pairs++;
-                else eval_pairs++;
             }
+            /* Merge the scene into the run's rows and flush it
+             * to the cache before moving on. */
+            if (rc == 0) {
+                for (int src = 0; src < NSRC && rc == 0; src++) {
+                    char rp[1400];
+                    snprintf(rp, sizeof rp, "%s/%s_%s.bin", cdir,
+                             pass == 0 ? "fit" : "eval", SRC_NAMES[src]);
+                    if (rows22_append(&rows[src], &tmp[src]) != 0 ||
+                        cache_write_rows(rp, &tmp[src]) != 0)
+                        rc = 1;
+                }
+                if (rc == 0 && have_ref) {
+                    char rp[1400];
+                    snprintf(rp, sizeof rp, "%s/%s_ref.bin", cdir,
+                             pass == 0 ? "fit" : "eval");
+                    if (refrows_append(rrows, &tref) != 0 ||
+                        cache_write_ref(rp, &tref) != 0)
+                        rc = 1;
+                }
+                if (rc == 0) {
+                    if (pass == 0) fit_pairs += sd->T - 1;
+                    else eval_pairs += sd->T - 1;
+                    cst.scenes_done[pass] = s + 1;
+                    cst.fit_pairs = fit_pairs;
+                    cst.eval_pairs = eval_pairs;
+                    cst.depth_min = depth_min;
+                    cst.depth_max = depth_max;
+                    if (cache_state_write(cdir, &cst, training_seed_ll,
+                                          ck.step, D,
+                                          have_ref ? ref_step : -1) != 0)
+                        rc = 1;
+                }
+            }
+            for (int i = 0; i < NSRC; i++) rows22_free(&tmp[i]);
+            refrows_free(&tref);
             fprintf(stderr, "probe22: pass %d scene %d/%d done\n",
                     pass, s + 1, sd->n_scenes);
             fflush(stderr);
