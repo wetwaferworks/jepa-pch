@@ -1,0 +1,107 @@
+# JEPA-PCH
+
+An independent research experiment by Wet Wafer Works.
+
+**Question.** Can dual, differently sampled artificial retinas feeding
+isolated JEPA hemispheres learn a more useful spatial world
+representation than a conventional, compute-matched visual predictive
+model, and does a small transformer metacognate improve the use of
+that representation?
+
+The full charter is Gizmo's experimental implementation brief:
+[docs/BRIEF.md](docs/BRIEF.md) (rev 0.1, 2026-12-16). Hypotheses
+H1...H4 and acceptance gates G0...G7 are defined there. A negative or
+inconclusive result, honestly measured, is a legitimate outcome of
+this project. No recommendation outranks reproducible evidence.
+
+This is a standalone experiment. It does not modify or depend on
+LithoLattice, LithoKraft, Bolt PCHIE, Mjolnir, NanoTensor or
+TensorBeing, and it requires no hosted model API and no robot.
+
+## Implementation: pure C
+
+Per JD's ruling (2026-12-16), everything here is **C (C17), standard
+library plus libm only**. There is no Python anywhere in the core; the
+only Python ever permitted in this project would be a thin GUI front
+end, if one is ever needed. There is no PyTorch, no NumPy and no
+third-party library: the renderer, retina sampler, SHA-256, JSON
+writer, config parser and RNG are all written in-house.
+
+### C translation notes
+
+The brief was written against a Python/PyTorch stack. JD overrode
+the stack; the science is unchanged. Substitutions, all recorded in
+the gate reports:
+
+| Brief | Here |
+|---|---|
+| Python package `src/jepa_pch/*.py` | C modules `src/*.c` / `src/*.h`, one CLI binary `jepa_pch` |
+| TOML configs | flat `key = value` files (`configs/*.conf`), hand-written parser (`src/config.c`) |
+| pytest | a small C test runner (`tests/`, run by `make test`) |
+| JSON manifests via a library | hand-rolled JSON writer with mechanically enforced sorted keys (`src/jsonw.c`) |
+| SHA-256 via a library | in-house FIPS 180-4 implementation (`src/sha256.c`) |
+| PNG evidence images | binary PPM/PGM (dependency-free, same pixel evidence) |
+| NumPy RNG | in-house splitmix64 + xoshiro256** (`src/rng.c`), explicitly seeded |
+| `torch` tensors | flat FP32 buffers with the layout documented in `src/types.h` |
+
+## Build and smoke
+
+Requirements: a C17 compiler and make. That is all.
+
+```bash
+make            # builds ./jepa_pch
+make test       # builds and runs the test suite
+make smoke      # build + test + smoke dataset + retina visualization
+```
+
+The smoke tier (brief section 5.4) is 64x64 images, 8-frame
+sequences, a 64/16/16 scene split and a 129-token retina. It runs on
+CPU in seconds and needs no network.
+
+## CLI
+
+```bash
+./jepa_pch dataset   --config configs/smoke.conf --out data/manifests/smoke
+./jepa_pch visualize --config configs/smoke.conf --out results/smoke/retina
+./jepa_pch train     --config configs/smoke.conf --arm B1 --seed 101 --out results/smoke/B1-s101
+./jepa_pch evaluate  --run results/smoke/B1-s101 --split val
+```
+
+`dataset` and `visualize` are implemented (gates G0/G1). `train` and
+`evaluate` belong to gate G2 and later; until then they print an
+honest NOT RUN status and exit with code 3.
+
+## Layout
+
+```text
+configs/     smoke and reference presets (.conf)
+data/        generated datasets and manifests (git-ignored output)
+docs/        the brief and gate reports
+results/     run outputs and evidence images (git-ignored output)
+src/         all C sources; learning-side modules are interface
+             headers only until their gates (G2 and later)
+tests/       the C test runner and its checks
+```
+
+## Status
+
+- **G0 (charter / setup):** see docs/G0-G1-REPORT-2026-12-16.md.
+- **G1 (sensor correctness):** see docs/G0-G1-REPORT-2026-12-16.md.
+- G2 and later gates proceed only on JD's ruling.
+
+## Limitations
+
+- The renderer is a small deterministic CPU ray caster (spheres,
+  axis-aligned boxes, one ground plane, diffuse shading). It exists
+  to produce falsifiable sensor evidence, not pretty pictures.
+- Render hashes are reproducible on a given machine; cross-device
+  byte identity is not claimed (brief section 4).
+- No learning results exist yet. Any claim about the hypotheses
+  before the gates that test them would be fiction.
+
+## License
+
+MIT, copyright Wet Wafer Works. See [LICENSE](LICENSE). Research
+references are listed in section 14 of the brief; this project
+implements its own code and does not redistribute the referenced
+works.

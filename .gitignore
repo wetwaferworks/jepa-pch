@@ -1,0 +1,7 @@
+/build/
+/jepa_pch
+/data/manifests/*
+!/data/manifests/.gitkeep
+/results/*
+!/results/.gitkeep
+__pycache__/
