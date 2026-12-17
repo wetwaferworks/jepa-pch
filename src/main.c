@@ -3,16 +3,19 @@
  *   jepa_pch dataset   --config configs/smoke.conf --out data/manifests/smoke
  *   jepa_pch visualize --config configs/smoke.conf --out results/smoke/retina
  *   jepa_pch train     --config ... --arm B1 --seed 101 --out results/smoke/B1-s101
- *   jepa_pch evaluate  --run results/smoke/B1-s101 --split validation
+ *   jepa_pch evaluate  --run results/smoke/B1-s101 --split val
  *
  * dataset and visualize are real from G0/G1. train and evaluate
- * belong to gate G2 and later: until implemented they print an
- * honest NOT RUN status and exit with code 3. */
+ * are real from G2 (arms B0 and B1; later arms report NOT RUN
+ * with a nonzero exit until their gates implement them). */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "config.h"
 #include "dataset.h"
+#include "evaluate.h"
+#include "train.h"
 #include "visualize.h"
 
 static const char *arg_value(int argc, char **argv, const char *name, const char *fallback) {
@@ -64,12 +67,18 @@ int main(int argc, char **argv) {
     }
 
     if (strcmp(cmd, "train") == 0) {
-        printf("NOT RUN: training belongs to gate G2 (JEPA baseline) and is not implemented yet.\n");
-        return 3;
+        const char *cfg_path = arg_value(argc, argv, "--config", "configs/smoke.conf");
+        const char *arm = arg_value(argc, argv, "--arm", NULL);
+        const char *seed_s = arg_value(argc, argv, "--seed", NULL);
+        const char *out = arg_value(argc, argv, "--out", NULL);
+        if (!arm || !seed_s || !out) return usage();
+        return jp_train_run(cfg_path, arm, strtoul(seed_s, NULL, 10), out);
     }
     if (strcmp(cmd, "evaluate") == 0) {
-        printf("NOT RUN: evaluation belongs to gate G2 and later and is not implemented yet.\n");
-        return 3;
+        const char *run = arg_value(argc, argv, "--run", NULL);
+        const char *split = arg_value(argc, argv, "--split", "val");
+        if (!run) return usage();
+        return jp_evaluate_run(run, split);
     }
 
     return usage();

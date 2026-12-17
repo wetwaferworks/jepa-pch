@@ -1,5 +1,5 @@
-/* losses.h ... latent objective and diagnostics. INTERFACE ONLY.
- * Gates: G2 onward (brief section 6). Contract:
+/* losses.h ... latent objective and diagnostics. Implemented
+ * at G2 (brief section 6). Contract:
  *   L_pred = masked_mean(||z_hat - z_target||^2)
  * Diagnostics (section 6.2): loss against a mean/constant
  * predictor, per-channel standard deviation, covariance effective

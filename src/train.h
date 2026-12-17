@@ -1,13 +1,12 @@
-/* train.h ... reproducible training driver. INTERFACE ONLY.
- * Gate: G2 (brief sections 6, 8, 11). The CLI subcommand exists
- * from G0 and reports NOT RUN until this gate is implemented.
- * Contract: configs are snapshotted into the run directory (never
- * trusted by pathname later); training seed is independent from
- * the scene split seed; checkpoints carry optimizer, RNG,
- * scheduler, sampler offset, teacher state and the immutable
- * config; completed run IDs cannot be overwritten. Pilot defaults
- * (section 6.1): AdamW lr 3e-4, weight decay 0.05, gradient clip
- * 1.0, EMA tau 0.99. */
+/* train.h ... reproducible training driver. Implemented at G2
+ * for arms B0 and B1 (brief sections 6, 8, 11); other arms fail
+ * loudly until their gates. Contract: configs are snapshotted
+ * into the run directory (never trusted by pathname later);
+ * training seed is independent from the scene split seed;
+ * checkpoints carry optimizer, RNG, scheduler, sampler offset,
+ * teacher state and the immutable config; completed run IDs
+ * cannot be overwritten. Pilot defaults (section 6.1): AdamW
+ * lr 3e-4, weight decay 0.05, gradient clip 1.0, EMA tau 0.99. */
 #ifndef JEPA_TRAIN_H
 #define JEPA_TRAIN_H
 

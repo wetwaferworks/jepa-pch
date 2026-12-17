@@ -1,9 +1,11 @@
-/* evaluate.h ... metrics and paired comparisons. INTERFACE ONLY.
- * Gate: G2 onward (brief section 9). The CLI subcommand exists
- * from G0 and reports NOT RUN until implemented. Contract: metrics
- * are computed against evaluation-side ground truth only; paired
- * scene-level bootstrap (2,000 resamples) within each training
- * seed; per-scene rows are emitted so comparisons reproduce; a
+/* evaluate.h ... metrics and paired comparisons. Implemented
+ * at G2 (brief section 9): latent losses with the two mismatch
+ * controls reported separately, the train-fitted constant
+ * baseline, non-collapse diagnostics and frozen depth probes.
+ * Contract: metrics are computed against evaluation-side ground
+ * truth only; paired scene-level bootstrap (2,000 resamples)
+ * within each training seed (confirmatory tooling, later gates);
+ * per-scene rows are emitted so comparisons reproduce; a
  * confidence interval crossing zero is reported as inconclusive,
  * never rounded up to a pass. */
 #ifndef JEPA_EVALUATE_H

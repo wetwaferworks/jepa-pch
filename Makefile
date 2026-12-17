@@ -8,12 +8,15 @@ SRC_DIR := src
 OBJ_DIR := build
 BIN     := jepa_pch
 TESTBIN := build/test_jepa
+TESTBIN2 := build/test_jepa_g2
 
 CORE_SRC := $(filter-out $(SRC_DIR)/main.c,$(wildcard $(SRC_DIR)/*.c))
 CORE_OBJ := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(CORE_SRC))
 MAIN_OBJ := $(OBJ_DIR)/main.o
 TEST_SRC := $(wildcard tests/*.c)
 TEST_OBJ := $(patsubst tests/%.c,$(OBJ_DIR)/test_%.o,$(TEST_SRC))
+G1_OBJ := $(OBJ_DIR)/test_test_g1.o
+G2_OBJ := $(OBJ_DIR)/test_test_g2.o
 
 B1BIN   := build/b1_smoke
 
@@ -32,15 +35,19 @@ $(OBJ_DIR)/test_%.o: tests/%.c
 	@mkdir -p $(OBJ_DIR)
 	$(CC) $(CFLAGS) -I$(SRC_DIR) -c -o $@ $<
 
-$(TESTBIN): $(CORE_OBJ) $(TEST_OBJ)
+$(TESTBIN): $(CORE_OBJ) $(G1_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
 
-test: $(TESTBIN)
-	./$(TESTBIN)
+$(TESTBIN2): $(CORE_OBJ) $(G2_OBJ)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
 
-# B0/B1 learning smoke (stretch item of the G1 gate; NOT the G2
-# trainer, src/train.h stays NOT RUN). Lives in tools/ so it is not
-# linked into the test binary.
+test: $(TESTBIN) $(TESTBIN2)
+	./$(TESTBIN)
+	./$(TESTBIN2)
+
+# B0/B1 learning smoke (stretch item of the G1 gate; the bounded
+# predecessor of the G2 trainer in src/train.c). Lives in tools/
+# so it is not linked into the test binary.
 $(OBJ_DIR)/tool_%.o: tools/%.c
 	@mkdir -p $(OBJ_DIR)
 	$(CC) $(CFLAGS) -I$(SRC_DIR) -c -o $@ $<

@@ -21,9 +21,16 @@ typedef struct {
 
 jp_teacher *jp_teacher_create(const jp_teacher_config *cfg);
 void jp_teacher_destroy(jp_teacher *t);
+/* Bind the teacher to a copy of the given encoder weights. The
+ * EMA rule is only defined once bound; ema_update before this
+ * (or with a mismatched count) fails loudly. */
+int jp_teacher_init_from(jp_teacher *t, const float *weights, long n);
 /* One EMA update from the context encoder's weights. */
 int jp_teacher_ema_update(jp_teacher *t, const float *context_weights,
                           long n_weights);
+/* Read-only access to the bound weights (for target forward
+ * passes through an encoder instance and for checkpoints). */
+const float *jp_teacher_weights(const jp_teacher *t, long *n_out);
 /* SHA-256 (hex) of the frozen teacher weights, for manifests. */
 int jp_teacher_hash(const jp_teacher *t, char hex[65]);
 

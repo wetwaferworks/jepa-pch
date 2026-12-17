@@ -10,9 +10,10 @@
 
 #define JP_POS_FEATURES 16
 
-/* Fill out[JP_POS_FEATURES] with deterministic Fourier features of
- * the normalized pixel coordinate (x/W, y/H) and the camera-frame
- * ray. To be implemented at G2. */
+/* Fill out[JP_POS_FEATURES] with deterministic Fourier features
+ * of the normalized pixel coordinate (x/W, y/H) and the
+ * camera-frame ray. Implemented at G2; see positional.c for the
+ * exact feature layout. */
 void jp_positional_encode(float x_norm, float y_norm,
                           float ray_x, float ray_y, float ray_z,
                           float out[JP_POS_FEATURES]);
