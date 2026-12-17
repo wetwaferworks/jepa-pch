@@ -15,4 +15,15 @@
 int jp_train_run(const char *config_path, const char *arm,
                  unsigned long seed, const char *out_dir);
 
+/* Gate G2.2 instrumentation (checkpoint diagnostic): request
+ * checkpoint snapshots at the given training steps. Each snapshot
+ * is written as a run-shaped directory <root_dir>/step-<k> holding
+ * checkpoint.bin, manifest.json (status SNAPSHOT) and
+ * config_snapshot.conf, so the frozen probe drivers consume it
+ * unchanged. Capture is write-only: it consumes no RNG, mutates
+ * no training state and changes no training mathematics. Call
+ * before jp_train_run; NULL/0 disables (the default). B1 only. */
+void jp_train_set_snapshot_plan(const long *steps, int n_steps,
+                                const char *root_dir);
+
 #endif /* JEPA_TRAIN_H */

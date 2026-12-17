@@ -170,6 +170,101 @@ static int write_manifest(const char *path, const char *arm, const char *run_id,
     return rc;
 }
 
+/* ---- G2.2 snapshot capture (instrumentation only) ---- */
+
+static long g_snap_steps[32];
+static int g_snap_n = 0;
+static char g_snap_root[1200] = "";
+
+void jp_train_set_snapshot_plan(const long *steps, int n_steps,
+                                const char *root_dir) {
+    g_snap_n = 0;
+    g_snap_root[0] = '\0';
+    if (!steps || n_steps <= 0 || !root_dir) return;
+    if (n_steps > 32) n_steps = 32;
+    for (int i = 0; i < n_steps; i++) g_snap_steps[g_snap_n++] = steps[i];
+    snprintf(g_snap_root, sizeof g_snap_root, "%s", root_dir);
+}
+
+static int snap_planned(long step) {
+    for (int i = 0; i < g_snap_n; i++)
+        if (g_snap_steps[i] == step) return 1;
+    return 0;
+}
+
+typedef struct {
+    const char *config_path, *arm, *config_sha, *dataset_dir;
+    const char *dataset_manifest_sha, *git_commit;
+    unsigned long seed;
+    const jp_dataset_params *dp;
+    int D, Q, enc_layers, pred_layers, taps, requested_tokens;
+    float lr, wd, clip, tau;
+    double valid_tokens_mean, pixel_reads_mean;
+} snap_ctx;
+
+/* Write one snapshot directory for the live training state.
+ * Read-only with respect to the training state: weights,
+ * optimizer buffers, teacher and RNG are only read. */
+static int save_snapshot(const snap_ctx *sc, long step,
+                         jp_encoder *enc, jp_predictor *pred,
+                         jp_teacher *teacher, long enc_n, long pred_n,
+                         const jp_rng *rng, long sampler_offset) {
+    char dir[1200], path[1300];
+    snprintf(dir, sizeof dir, "%s/step-%ld", g_snap_root, step);
+    {
+        struct stat st;
+        snprintf(path, sizeof path, "%s/manifest.json", dir);
+        if (stat(path, &st) == 0) {
+            fprintf(stderr, "train: snapshot %s already exists; "
+                            "refusing to overwrite\n", dir);
+            return -1;
+        }
+    }
+    if (jp_run_mkdir_p(dir) != 0) return -1;
+    char teacher_sha[65] = "";
+    jp_teacher_hash(teacher, teacher_sha);
+    jp_checkpoint sck;
+    memset(&sck, 0, sizeof sck);
+    snprintf(sck.arm, sizeof sck.arm, "%s", sc->arm);
+    sck.training_seed = (uint64_t)sc->seed;
+    sck.step = step;
+    sck.d_model = sc->D;
+    sck.n_queries = sc->Q;
+    sck.enc_n = enc_n;
+    sck.pred_n = pred_n;
+    sck.enc_w = jp_encoder_weights(enc);
+    sck.pred_w = pred ? jp_predictor_weights(pred) : NULL;
+    sck.teacher_w = (float *)jp_teacher_weights(teacher, NULL);
+    sck.has_optim = pred ? 1 : 0;
+    float *em = NULL, *ev = NULL, *pm = NULL, *pv = NULL;
+    if (pred) {
+        jp_encoder_optim_state(enc, &em, &ev);
+        jp_predictor_optim_state(pred, &pm, &pv);
+    }
+    sck.enc_m = em; sck.enc_v = ev; sck.pred_m = pm; sck.pred_v = pv;
+    if (rng) memcpy(sck.rng_state, rng->s, sizeof sck.rng_state);
+    sck.sampler_offset = sampler_offset;
+    snprintf(path, sizeof path, "%s/checkpoint.bin", dir);
+    if (jp_checkpoint_save(path, &sck) != 0) return -1;
+    snprintf(path, sizeof path, "%s/config_snapshot.conf", dir);
+    if (jp_run_copy_file(sc->config_path, path) != 0) return -1;
+    const char *run_id = strrchr(dir, '/');
+    run_id = run_id ? run_id + 1 : dir;
+    snprintf(path, sizeof path, "%s/manifest.json", dir);
+    if (write_manifest(path, sc->arm, run_id, sc->config_sha,
+                       sc->dataset_dir, sc->dataset_manifest_sha,
+                       sc->git_commit, teacher_sha, sc->seed,
+                       sc->dp->scene_split_seed, "SNAPSHOT", sc->D, sc->Q,
+                       enc_n, pred_n, sc->lr, sc->wd, sc->clip, sc->tau,
+                       sc->enc_layers, sc->pred_layers, step,
+                       sc->requested_tokens, sc->valid_tokens_mean,
+                       sc->pixel_reads_mean, sc->taps) != 0)
+        return -1;
+    printf("snapshot: step %ld written to %s (teacher sha256 %s)\n",
+           step, dir, teacher_sha);
+    return 0;
+}
+
 int jp_train_run(const char *config_path, const char *arm,
                  unsigned long seed, const char *out_dir) {
     int is_b0 = strcmp(arm, "B0") == 0;
@@ -363,6 +458,32 @@ int jp_train_run(const char *config_path, const char *arm,
         long sampler_offset = 0;
         int in_epoch = pairs_per_epoch; /* forces a shuffle at step 1 */
 
+        /* G2.2: snapshot context and the step-0 (initialization)
+         * capture. The state here is the pristine init: encoder,
+         * predictor and teacher as constructed, sampler RNG as
+         * seeded, offset 0. Capture only reads that state. */
+        snap_ctx sctx;
+        memset(&sctx, 0, sizeof sctx);
+        sctx.config_path = config_path;
+        sctx.arm = arm;
+        sctx.config_sha = config_sha;
+        sctx.dataset_dir = dataset_dir;
+        sctx.dataset_manifest_sha = dataset_manifest_sha;
+        sctx.git_commit = git_commit;
+        sctx.seed = seed;
+        sctx.dp = &dp;
+        sctx.D = D; sctx.Q = Q;
+        sctx.enc_layers = enc_layers; sctx.pred_layers = pred_layers;
+        sctx.taps = train_sd.taps; sctx.requested_tokens = N;
+        sctx.lr = lr; sctx.wd = wd; sctx.clip = clip; sctx.tau = tau;
+        sctx.valid_tokens_mean = train_sd.valid_tokens_mean;
+        sctx.pixel_reads_mean = train_sd.pixel_reads_mean;
+        if (g_snap_n > 0 && snap_planned(0)) {
+            if (save_snapshot(&sctx, 0, enc, pred, teacher, enc_n,
+                              pred_n, &rng, sampler_offset) != 0)
+                return 1;
+        }
+
         double loss0 = eval_split_loss(&ws, enc, pred, teacher_enc, &train_sd);
         /* At init, teacher_enc (same seed) and the teacher buffer
          * both hold exactly the context encoder's initial weights,
@@ -453,6 +574,14 @@ int jp_train_run(const char *config_path, const char *arm,
                 fflush(metrics);
                 printf("B1 step %ld: train pair loss %.6f, val loss %.6f\n",
                        step, loss, vloss);
+            }
+            /* G2.2: post-update snapshot capture (after this
+             * step's optimizer step and EMA update). Read-only. */
+            if (g_snap_n > 0 && snap_planned(step)) {
+                if (save_snapshot(&sctx, step, enc, pred, teacher,
+                                  enc_n, pred_n, &rng,
+                                  sampler_offset) != 0)
+                    return 1;
             }
         }
         free(order);

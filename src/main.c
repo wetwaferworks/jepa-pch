@@ -14,8 +14,10 @@
 
 #include "config.h"
 #include "dataset.h"
+#include "diag22.h"
 #include "evaluate.h"
 #include "probe21.h"
+#include "probe22.h"
 #include "train.h"
 #include "visualize.h"
 
@@ -32,7 +34,13 @@ static int usage(void) {
         "  jepa_pch visualize --config <conf> --out <dir>\n"
         "  jepa_pch train     --config <conf> --arm <B0|B1|...> --seed <n> --out <dir>   [gate G2]\n"
         "  jepa_pch evaluate  --run <dir> --split <train|val|test>                        [gate G2]\n"
-        "  jepa_pch probe21   --run <dir> --split <train|val|test>                        [gate G2.1]\n");
+        "  jepa_pch probe21   --run <dir> --split <train|val|test>                        [gate G2.1]\n"
+        "  jepa_pch train22   --config <conf> --arm B1 --seed <n> --out <dir>\n"
+        "                     --snap-root <dir> --snap-steps <k,k,...>                    [gate G2.2]\n"
+        "  jepa_pch probe22   --run <dir> --split <train|val|test> [--ref <dir>]         [gate G2.2]\n"
+        "  jepa_pch diag22    --run <dir> [--drift-vs <dir>]                              [gate G2.2]\n"
+        "  jepa_pch boot22    --csv <file> --trained <src> --random <src>\n"
+        "                     --mode <depth|identity> --range <depth range>               [gate G2.2]\n");
     return 2;
 }
 
@@ -87,6 +95,55 @@ int main(int argc, char **argv) {
         const char *split = arg_value(argc, argv, "--split", "val");
         if (!run) return usage();
         return jp_probe21_run(run, split);
+    }
+    if (strcmp(cmd, "train22") == 0) {
+        const char *cfg_path = arg_value(argc, argv, "--config", "configs/smoke.conf");
+        const char *arm = arg_value(argc, argv, "--arm", NULL);
+        const char *seed_s = arg_value(argc, argv, "--seed", NULL);
+        const char *out = arg_value(argc, argv, "--out", NULL);
+        const char *snap_root = arg_value(argc, argv, "--snap-root", NULL);
+        const char *snap_steps = arg_value(argc, argv, "--snap-steps", NULL);
+        if (!arm || !seed_s || !out || !snap_root || !snap_steps) return usage();
+        long steps[32];
+        int n = 0;
+        char buf[512];
+        snprintf(buf, sizeof buf, "%s", snap_steps);
+        for (char *tok = strtok(buf, ","); tok && n < 32;
+             tok = strtok(NULL, ","))
+            steps[n++] = strtol(tok, NULL, 10);
+        if (n == 0) return usage();
+        jp_train_set_snapshot_plan(steps, n, snap_root);
+        return jp_train_run(cfg_path, arm, strtoul(seed_s, NULL, 10), out);
+    }
+    if (strcmp(cmd, "probe22") == 0) {
+        const char *run = arg_value(argc, argv, "--run", NULL);
+        const char *split = arg_value(argc, argv, "--split", "val");
+        const char *ref = arg_value(argc, argv, "--ref", NULL);
+        if (!run) return usage();
+        return jp_probe22_run(run, split, ref);
+    }
+    if (strcmp(cmd, "diag22") == 0) {
+        const char *run = arg_value(argc, argv, "--run", NULL);
+        const char *drift = arg_value(argc, argv, "--drift-vs", NULL);
+        if (!run) return usage();
+        return jp_diag22_run(run, drift);
+    }
+    if (strcmp(cmd, "boot22") == 0) {
+        const char *csv = arg_value(argc, argv, "--csv", NULL);
+        const char *trained = arg_value(argc, argv, "--trained", NULL);
+        const char *random = arg_value(argc, argv, "--random", NULL);
+        const char *mode_s = arg_value(argc, argv, "--mode", "depth");
+        const char *range_s = arg_value(argc, argv, "--range", NULL);
+        const char *draws_s = arg_value(argc, argv, "--draws", "2000");
+        const char *seed_s = arg_value(argc, argv, "--seed", "20261217");
+        if (!csv || !trained || !random) return usage();
+        int mode = strcmp(mode_s, "identity") == 0 ? 1 : 0;
+        /* Depth statistics are computed on raw MAE differences
+         * divided by the split's depth range (normalization). */
+        double range = range_s ? strtod(range_s, NULL) : 1.0;
+        return jp_boot22_run(csv, trained, random, mode, range,
+                             strtol(draws_s, NULL, 10),
+                             strtoul(seed_s, NULL, 10));
     }
 
     return usage();
