@@ -533,6 +533,9 @@ int jp_probe22_run(const char *run_dir, const char *split,
                 if (pass == 0) fit_pairs++;
                 else eval_pairs++;
             }
+            fprintf(stderr, "probe22: pass %d scene %d/%d done\n",
+                    pass, s + 1, sd->n_scenes);
+            fflush(stderr);
         }
     }
     if (rc != 0) {

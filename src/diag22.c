@@ -103,7 +103,8 @@ static double absmean(const float *x, long n) {
     return s / (double)n;
 }
 
-int jp_diag22_run(const char *run_dir, const char *drift_dir) {
+int jp_diag22_run(const char *run_dir, const char *drift_dir,
+                  const char *out_name) {
     char manifest_path[1200], ckpt_path[1200], snap_path[1200];
     snprintf(manifest_path, sizeof manifest_path, "%s/manifest.json", run_dir);
     snprintf(ckpt_path, sizeof ckpt_path, "%s/checkpoint.bin", run_dir);
@@ -191,6 +192,8 @@ int jp_diag22_run(const char *run_dir, const char *drift_dir) {
             }
         }
     }
+    fprintf(stderr, "diag22: train pass done (%ld pairs)\n", train_pairs);
+    fflush(stderr);
     double loss_train = train_pairs ? train_loss_sum / (double)train_pairs : 0.0;
     float *constant = malloc(sizeof(float) * (size_t)D);
     if (!constant) return 1;
@@ -262,6 +265,8 @@ int jp_diag22_run(const char *run_dir, const char *drift_dir) {
             }
         }
     }
+    fprintf(stderr, "diag22: val pass done (%ld pairs)\n", val_pairs);
+    fflush(stderr);
     double loss_val = val_pairs ? val_loss_sum / (double)val_pairs : 0.0;
     double const_val = val_pairs ? const_loss_sum / (double)val_pairs : 0.0;
     /* Constant loss on train, same per-pair convention. */
@@ -288,6 +293,8 @@ int jp_diag22_run(const char *run_dir, const char *drift_dir) {
             ctr_pairs++;
         }
     }
+    fprintf(stderr, "diag22: constant train pass done\n");
+    fflush(stderr);
     double const_train = ctr_pairs ? const_train_sum / (double)ctr_pairs : 0.0;
 
     /* ---- target statistics (existing diagnostics, unchanged) ---- */
@@ -350,6 +357,8 @@ int jp_diag22_run(const char *run_dir, const char *drift_dir) {
             ctrl_pairs++;
         }
     }
+    fprintf(stderr, "diag22: controls pass done\n");
+    fflush(stderr);
     double loss_ms = ctrl_pairs ? ms_sum / (double)ctrl_pairs : 0.0;
     double loss_mt = ctrl_pairs ? mt_sum / (double)ctrl_pairs : 0.0;
     double loss_mp = ctrl_pairs ? mp_sum / (double)ctrl_pairs : 0.0;
@@ -413,7 +422,8 @@ int jp_diag22_run(const char *run_dir, const char *drift_dir) {
     /* ---- JSON artifact (sorted keys) ---- */
     {
         char out_path[1200];
-        snprintf(out_path, sizeof out_path, "%s/diag22.json", run_dir);
+        snprintf(out_path, sizeof out_path, "%s/%s", run_dir,
+                 out_name ? out_name : "diag22.json");
         jp_jw w;
         jp_jw_init(&w);
         jp_jw_obj_begin(&w);
