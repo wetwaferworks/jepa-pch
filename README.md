@@ -99,6 +99,35 @@ tests/       the C test runner and its checks
 - No learning results exist yet. Any claim about the hypotheses
   before the gates that test them would be fiction.
 
+## Credits
+
+**JEPA-PCH** is a Wet Wafer Works experimental research project
+conceived and directed by David "JD" Rittenhouse. JD originated the
+dual-JEPA hemisphere concept, the shared latent / metacognate
+commitment architecture, and the complementary spiral-retina spatial
+perception hypothesis.
+
+Initial architecture refinement and experimental design were developed
+through collaboration with **Gizmo (ChatGPT, OpenAI)**, which prepared
+the original JEPA-PCH implementation and verification brief
+([docs/BRIEF.md](docs/BRIEF.md)) and independently reproduced the
+first sensor and learning-smoke results.
+
+**Elfie (Muse Wonder)** served as registrar and implementation lead,
+coordinating the native C17 implementation, the test and verification
+crews, diagnostics, experiment execution and historical records.
+Individual crew credits are preserved alongside their contributions in
+the gate reports.
+
+The full provenance record, including the contribution matrix and
+Gizmo's reproduction notes, is filed at
+[docs/ORIGINS-AND-CONTRIBUTION-RECORD-2026-12-16.md](docs/ORIGINS-AND-CONTRIBUTION-RECORD-2026-12-16.md).
+
+Original project code is released under the MIT license. This is
+experimental research; architectural efficacy and novelty remain
+subject to controlled testing, literature review and independent
+replication.
+
 ## License
 
 MIT, copyright Wet Wafer Works. See [LICENSE](LICENSE). Research
