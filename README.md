@@ -99,6 +99,16 @@ tests/       the C test runner and its checks
   the frozen depth probe does not yet beat the random-feature
   control, so the gate's probe condition for escalating is not
   established.
+- **G2.1 (spatial representation diagnostic extension):**
+  INCONCLUSIVE, see docs/G2.1-REPORT-2026-12-16.md. Context
+  encoder latents, predictor outputs and teacher latents probed
+  against matched untrained controls across three seeds, on depth
+  and object identity. Depth: no trained source beats random
+  consistently at either tier (at smoke, trained latents are
+  consistently worse than random). Identity: a sub-margin,
+  seed-inconsistent context-latent edge at pilot only. The two
+  explanations the extension was built to separate do not
+  separate cleanly at three seeds.
 - G3 and later gates proceed only on JD's ruling.
 
 ## Limitations
@@ -108,10 +118,12 @@ tests/       the C test runner and its checks
   to produce falsifiable sensor evidence, not pretty pictures.
 - Render hashes are reproducible on a given machine; cross-device
   byte identity is not claimed (brief section 4).
-- Learning results exist only at gate G2 (arms B0/B1, one seed,
-  smoke and bench-pilot tiers) and are reported, with their
-  limits, in docs/G2-REPORT-2026-12-16.md. The hypotheses
-  themselves are not tested until the gates that test them.
+- Learning results exist only at gates G2 and G2.1 (arm B1, one
+  seed at G2 and three seeds at G2.1, smoke and bench-pilot
+  tiers) and are reported, with their limits, in
+  docs/G2-REPORT-2026-12-16.md and
+  docs/G2.1-REPORT-2026-12-16.md. The hypotheses themselves are
+  not tested until the gates that test them.
 
 ## Credits
 
