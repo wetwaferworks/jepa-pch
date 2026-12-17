@@ -15,7 +15,9 @@
 #include "config.h"
 #include "dataset.h"
 #include "evaluate.h"
+#include "evaluate_g2d.h"
 #include "train.h"
+#include "train_g2d.h"
 #include "visualize.h"
 
 static const char *arg_value(int argc, char **argv, const char *name, const char *fallback) {
@@ -30,7 +32,11 @@ static int usage(void) {
         "  jepa_pch dataset   --config <conf> --out <dir>\n"
         "  jepa_pch visualize --config <conf> --out <dir>\n"
         "  jepa_pch train     --config <conf> --arm <B0|B1|...> --seed <n> --out <dir>   [gate G2]\n"
-        "  jepa_pch evaluate  --run <dir> --split <train|val|test>                        [gate G2]\n");
+        "  jepa_pch evaluate  --run <dir> --split <train|val|test>                        [gate G2]\n"
+        "  jepa_pch train-branch --config <conf> --branch <S-L|C-1|...> --seed <n> [--steps <n>] --out <dir>   [gate G2D]\n"
+        "  jepa_pch train-fusion --config <conf> --arm <D3..D10> --kind <attn|concat> --seed <n> [--steps <n>] [--dropout <p>] --bl <dir> --br <dir> --out <dir>   [gate G2D]\n"
+        "  jepa_pch evaluate-g2d --config <conf> --arm <D0..D10> --kind <attn|concat|none> [--control <name>] --seed <n> --bl <dir> [--br <dir>] [--fusion <dir>] --split <val> --out <dir>   [gate G2D]\n"
+        "  jepa_pch g2d-bootstrap --d6 <dirs> --d7 <dirs> --d8 <dirs> --out <file>   [gate G2D]\n");
     return 2;
 }
 
@@ -79,6 +85,59 @@ int main(int argc, char **argv) {
         const char *split = arg_value(argc, argv, "--split", "val");
         if (!run) return usage();
         return jp_evaluate_run(run, split);
+    }
+
+    if (strcmp(cmd, "train-branch") == 0) {
+        const char *cfg_path = arg_value(argc, argv, "--config", "configs/smoke.conf");
+        const char *branch = arg_value(argc, argv, "--branch", NULL);
+        const char *seed_s = arg_value(argc, argv, "--seed", NULL);
+        const char *steps_s = arg_value(argc, argv, "--steps", NULL);
+        const char *out = arg_value(argc, argv, "--out", NULL);
+        if (!branch || !seed_s || !out) return usage();
+        long steps = steps_s ? strtol(steps_s, NULL, 10) : -1;
+        return jp_g2d_train_branch(cfg_path, branch,
+                                   strtoul(seed_s, NULL, 10), steps, out);
+    }
+    if (strcmp(cmd, "train-fusion") == 0) {
+        const char *cfg_path = arg_value(argc, argv, "--config", "configs/smoke.conf");
+        const char *arm = arg_value(argc, argv, "--arm", NULL);
+        const char *kind = arg_value(argc, argv, "--kind", NULL);
+        const char *seed_s = arg_value(argc, argv, "--seed", NULL);
+        const char *steps_s = arg_value(argc, argv, "--steps", NULL);
+        const char *drop_s = arg_value(argc, argv, "--dropout", NULL);
+        const char *bl = arg_value(argc, argv, "--bl", NULL);
+        const char *br = arg_value(argc, argv, "--br", NULL);
+        const char *out = arg_value(argc, argv, "--out", NULL);
+        if (!arm || !kind || !seed_s || !bl || !br || !out) return usage();
+        long steps = steps_s ? strtol(steps_s, NULL, 10) : 2000;
+        double dropout_p = drop_s ? strtod(drop_s, NULL) : 0.0;
+        return jp_g2d_train_fusion(cfg_path, arm, kind,
+                                   strtoul(seed_s, NULL, 10), steps,
+                                   dropout_p, bl, br, out);
+    }
+    if (strcmp(cmd, "evaluate-g2d") == 0) {
+        const char *cfg_path = arg_value(argc, argv, "--config", "configs/smoke.conf");
+        const char *arm = arg_value(argc, argv, "--arm", NULL);
+        const char *kind = arg_value(argc, argv, "--kind", "none");
+        const char *control = arg_value(argc, argv, "--control", "correct");
+        const char *seed_s = arg_value(argc, argv, "--seed", "0");
+        const char *bl = arg_value(argc, argv, "--bl", NULL);
+        const char *br = arg_value(argc, argv, "--br", NULL);
+        const char *fusion = arg_value(argc, argv, "--fusion", NULL);
+        const char *split = arg_value(argc, argv, "--split", "val");
+        const char *out = arg_value(argc, argv, "--out", NULL);
+        if (!arm || !bl || !out) return usage();
+        return jp_g2d_evaluate_arm(cfg_path, arm, kind, control,
+                                   strtoul(seed_s, NULL, 10), bl, br, fusion,
+                                   split, out);
+    }
+    if (strcmp(cmd, "g2d-bootstrap") == 0) {
+        const char *d6 = arg_value(argc, argv, "--d6", NULL);
+        const char *d7 = arg_value(argc, argv, "--d7", NULL);
+        const char *d8 = arg_value(argc, argv, "--d8", NULL);
+        const char *out = arg_value(argc, argv, "--out", NULL);
+        if (!d6 || !d7 || !d8 || !out) return usage();
+        return jp_g2d_bootstrap(d6, d7, d8, out);
     }
 
     return usage();
