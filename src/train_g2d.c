@@ -337,6 +337,14 @@ int jp_g2d_train_branch(const char *config_path, const char *branch_id,
         jp_jw_init(&w);
         jp_jw_obj_begin(&w);
         jp_jw_key_str(&w, "arm", branch_id);
+        /* jp_jw enforces ascending keys per object: "branch"
+         * sorts before "budget" */
+        jp_jw_key_obj_begin(&w, "branch");
+        jp_jw_key_int(&w, "kind", (long long)spec.kind);
+        jp_jw_key_int(&w, "order", (long long)spec.order);
+        jp_jw_key_int(&w, "part", (long long)spec.part);
+        jp_jw_key_int(&w, "slot", (long long)jp_g2d_branch_slot(&spec));
+        jp_jw_obj_end(&w);
         jp_jw_key_obj_begin(&w, "budget");
         jp_jw_key_double(&w, "footprint_area_mean",
                          train_bd.budget.footprint_area);
@@ -348,12 +356,6 @@ int jp_g2d_train_branch(const char *config_path, const char *branch_id,
         jp_jw_key_double(&w, "unique_pixels_mean",
                          train_bd.budget.unique_pixels);
         jp_jw_key_double(&w, "valid_tokens_mean", train_bd.budget.valid_tokens);
-        jp_jw_obj_end(&w);
-        jp_jw_key_obj_begin(&w, "branch");
-        jp_jw_key_int(&w, "kind", (long long)spec.kind);
-        jp_jw_key_int(&w, "order", (long long)spec.order);
-        jp_jw_key_int(&w, "part", (long long)spec.part);
-        jp_jw_key_int(&w, "slot", (long long)jp_g2d_branch_slot(&spec));
         jp_jw_obj_end(&w);
         jp_jw_key_str(&w, "config_sha256", config_sha);
         jp_jw_key_str(&w, "dataset_dir", dataset_dir);
