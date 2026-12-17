@@ -15,7 +15,9 @@ MAIN_OBJ := $(OBJ_DIR)/main.o
 TEST_SRC := $(wildcard tests/*.c)
 TEST_OBJ := $(patsubst tests/%.c,$(OBJ_DIR)/test_%.o,$(TEST_SRC))
 
-.PHONY: all test smoke clean
+B1BIN   := build/b1_smoke
+
+.PHONY: all test smoke b1smoke clean
 
 all: $(BIN)
 
@@ -35,6 +37,19 @@ $(TESTBIN): $(CORE_OBJ) $(TEST_OBJ)
 
 test: $(TESTBIN)
 	./$(TESTBIN)
+
+# B0/B1 learning smoke (stretch item of the G1 gate; NOT the G2
+# trainer, src/train.h stays NOT RUN). Lives in tools/ so it is not
+# linked into the test binary.
+$(OBJ_DIR)/tool_%.o: tools/%.c
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(CFLAGS) -I$(SRC_DIR) -c -o $@ $<
+
+$(B1BIN): $(CORE_OBJ) $(OBJ_DIR)/tool_b1_smoke.o
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+
+b1smoke: $(B1BIN)
+	./$(B1BIN) configs/smoke.conf
 
 # One-command smoke: build, test, generate the smoke dataset and the
 # retina visualization. Plumbing evidence only (brief section 11).
