@@ -21,6 +21,17 @@ int jp_write_ppm(const char *path, const float *rgb, int W, int H) {
     return 0;
 }
 
+int jp_write_ppm_planar(const char *path, const float *rgb, int W, int H) {
+    float *tmp = malloc(sizeof(float) * 3u * (size_t)W * (size_t)H);
+    if (!tmp) return -1;
+    for (int i = 0; i < W * H; i++)
+        for (int c = 0; c < 3; c++)
+            tmp[i * 3 + c] = rgb[(size_t)c * (size_t)W * (size_t)H + (size_t)i];
+    int rc = jp_write_ppm(path, tmp, W, H);
+    free(tmp);
+    return rc;
+}
+
 int jp_write_pgm(const char *path, const float *gray, int W, int H) {
     unsigned char *buf = malloc((size_t)W * (size_t)H);
     if (!buf) return -1;
