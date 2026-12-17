@@ -5,3 +5,5 @@
 /results/*
 !/results/.gitkeep
 __pycache__/
+/results-g22/*
+!/results-g22/.gitkeep
