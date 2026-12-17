@@ -9,6 +9,7 @@ OBJ_DIR := build
 BIN     := jepa_pch
 TESTBIN := build/test_jepa
 TESTBIN2 := build/test_jepa_g2
+TESTBIN4 := build/test_jepa_g2d
 
 CORE_SRC := $(filter-out $(SRC_DIR)/main.c,$(wildcard $(SRC_DIR)/*.c))
 CORE_OBJ := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(CORE_SRC))
@@ -17,6 +18,7 @@ TEST_SRC := $(wildcard tests/*.c)
 TEST_OBJ := $(patsubst tests/%.c,$(OBJ_DIR)/test_%.o,$(TEST_SRC))
 G1_OBJ := $(OBJ_DIR)/test_test_g1.o
 G2_OBJ := $(OBJ_DIR)/test_test_g2.o
+G2D_OBJ := $(OBJ_DIR)/test_test_g2d.o
 
 B1BIN   := build/b1_smoke
 
@@ -41,9 +43,13 @@ $(TESTBIN): $(CORE_OBJ) $(G1_OBJ)
 $(TESTBIN2): $(CORE_OBJ) $(G2_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
 
-test: $(TESTBIN) $(TESTBIN2)
+$(TESTBIN4): $(CORE_OBJ) $(G2D_OBJ)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+
+test: $(TESTBIN) $(TESTBIN2) $(TESTBIN4)
 	./$(TESTBIN)
 	./$(TESTBIN2)
+	./$(TESTBIN4)
 
 # B0/B1 learning smoke (stretch item of the G1 gate; the bounded
 # predecessor of the G2 trainer in src/train.c). Lives in tools/
