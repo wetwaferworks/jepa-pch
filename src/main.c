@@ -15,6 +15,7 @@
 #include "config.h"
 #include "dataset.h"
 #include "evaluate.h"
+#include "probe21.h"
 #include "train.h"
 #include "visualize.h"
 
@@ -30,7 +31,8 @@ static int usage(void) {
         "  jepa_pch dataset   --config <conf> --out <dir>\n"
         "  jepa_pch visualize --config <conf> --out <dir>\n"
         "  jepa_pch train     --config <conf> --arm <B0|B1|...> --seed <n> --out <dir>   [gate G2]\n"
-        "  jepa_pch evaluate  --run <dir> --split <train|val|test>                        [gate G2]\n");
+        "  jepa_pch evaluate  --run <dir> --split <train|val|test>                        [gate G2]\n"
+        "  jepa_pch probe21   --run <dir> --split <train|val|test>                        [gate G2.1]\n");
     return 2;
 }
 
@@ -79,6 +81,12 @@ int main(int argc, char **argv) {
         const char *split = arg_value(argc, argv, "--split", "val");
         if (!run) return usage();
         return jp_evaluate_run(run, split);
+    }
+    if (strcmp(cmd, "probe21") == 0) {
+        const char *run = arg_value(argc, argv, "--run", NULL);
+        const char *split = arg_value(argc, argv, "--split", "val");
+        if (!run) return usage();
+        return jp_probe21_run(run, split);
     }
 
     return usage();
