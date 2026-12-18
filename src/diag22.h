@@ -32,8 +32,11 @@
 #ifndef JEPA_DIAG22_H
 #define JEPA_DIAG22_H
 
-/* drift_dir may be NULL. Returns 0 on success. */
-int jp_diag22_run(const char *run_dir, const char *drift_dir);
+/* drift_dir may be NULL. out_name is the JSON file name written
+ * into the run directory ("diag22.json" for the base record).
+ * Returns 0 on success. */
+int jp_diag22_run(const char *run_dir, const char *drift_dir,
+                  const char *out_name);
 
 /* boot22 ... the scene-grouped paired bootstrap of the frozen
  * protocol (section 3 of the freeze). Reads a probe22 per-scene
