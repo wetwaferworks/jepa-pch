@@ -1,0 +1,144 @@
+== pilot s101 step 0 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.000197, bootstrap mean 0.000200, 95% CI [-0.001979, 0.002633]
+== pilot s101 step 0 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.008052, bootstrap mean -0.007950, 95% CI [-0.043058, 0.027137]
+== pilot s101 step 0 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.001753, bootstrap mean -0.001771, 95% CI [-0.004028, 0.000547]
+== pilot s101 step 0 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.020768, bootstrap mean 0.020148, 95% CI [-0.012667, 0.053264]
+== pilot s101 step 0 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.001647, bootstrap mean -0.001664, 95% CI [-0.003983, 0.000684]
+== pilot s101 step 0 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.022241, bootstrap mean 0.021498, 95% CI [-0.012409, 0.056208]
+== pilot s101 step 500 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.002483, bootstrap mean -0.002495, 95% CI [-0.004904, -0.000047]
+== pilot s101 step 500 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.005678, bootstrap mean -0.005109, 95% CI [-0.054388, 0.041109]
+== pilot s101 step 500 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.009618, bootstrap mean -0.009626, 95% CI [-0.011434, -0.007974]
+== pilot s101 step 500 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.027968, bootstrap mean 0.027376, 95% CI [-0.006119, 0.063858]
+== pilot s101 step 500 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.009396, bootstrap mean -0.009405, 95% CI [-0.011151, -0.007742]
+== pilot s101 step 500 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.027600, bootstrap mean 0.027046, 95% CI [-0.007037, 0.063780]
+== pilot s101 step 1000 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.001099, bootstrap mean -0.001132, 95% CI [-0.003705, 0.001555]
+== pilot s101 step 1000 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.013450, bootstrap mean -0.013091, 95% CI [-0.056507, 0.027615]
+== pilot s101 step 1000 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.008190, bootstrap mean -0.008206, 95% CI [-0.010089, -0.006412]
+== pilot s101 step 1000 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.043711, bootstrap mean 0.043024, 95% CI [0.004731, 0.086448]
+== pilot s101 step 1000 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.007954, bootstrap mean -0.007966, 95% CI [-0.009686, -0.006326]
+== pilot s101 step 1000 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.042385, bootstrap mean 0.041539, 95% CI [0.000760, 0.087898]
+== pilot s101 step 2000 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.003086, bootstrap mean -0.003135, 95% CI [-0.005753, -0.000495]
+== pilot s101 step 2000 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.016107, bootstrap mean -0.015218, 95% CI [-0.057924, 0.027404]
+== pilot s101 step 2000 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.007402, bootstrap mean -0.007427, 95% CI [-0.010150, -0.004529]
+== pilot s101 step 2000 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.053307, bootstrap mean 0.053245, 95% CI [0.017375, 0.090522]
+== pilot s101 step 2000 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.005491, bootstrap mean -0.005526, 95% CI [-0.008132, -0.002753]
+== pilot s101 step 2000 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.046737, bootstrap mean 0.046381, 95% CI [0.008910, 0.085629]
+== pilot s202 step 0 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.001899, bootstrap mean 0.001855, 95% CI [-0.000897, 0.004886]
+== pilot s202 step 0 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.011017, bootstrap mean 0.011550, 95% CI [-0.032816, 0.051297]
+== pilot s202 step 0 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.005599, bootstrap mean -0.005607, 95% CI [-0.007186, -0.004006]
+== pilot s202 step 0 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.002102, bootstrap mean 0.001391, 95% CI [-0.030608, 0.035152]
+== pilot s202 step 0 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.005505, bootstrap mean -0.005509, 95% CI [-0.007124, -0.003868]
+== pilot s202 step 0 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.006289, bootstrap mean 0.005545, 95% CI [-0.027853, 0.040478]
+== pilot s202 step 500 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.001778, bootstrap mean -0.001845, 95% CI [-0.004984, 0.001827]
+== pilot s202 step 500 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.034935, bootstrap mean -0.033236, 95% CI [-0.090591, 0.025940]
+== pilot s202 step 500 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.011776, bootstrap mean -0.011799, 95% CI [-0.013782, -0.009813]
+== pilot s202 step 500 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.009967, bootstrap mean -0.010440, 95% CI [-0.038400, 0.016794]
+== pilot s202 step 500 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.011407, bootstrap mean -0.011424, 95% CI [-0.013380, -0.009520]
+== pilot s202 step 500 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.002419, bootstrap mean -0.002807, 95% CI [-0.030699, 0.023940]
+== pilot s202 step 1000 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.001258, bootstrap mean -0.001327, 95% CI [-0.004486, 0.002301]
+== pilot s202 step 1000 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.036432, bootstrap mean -0.035098, 95% CI [-0.092330, 0.019602]
+== pilot s202 step 1000 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.008816, bootstrap mean -0.008850, 95% CI [-0.011065, -0.006617]
+== pilot s202 step 1000 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.003212, bootstrap mean 0.003240, 95% CI [-0.030618, 0.035187]
+== pilot s202 step 1000 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.009750, bootstrap mean -0.009782, 95% CI [-0.011871, -0.007652]
+== pilot s202 step 1000 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.004067, bootstrap mean -0.004130, 95% CI [-0.036428, 0.027078]
+== pilot s202 step 2000 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.007180, bootstrap mean 0.007115, 95% CI [0.002770, 0.011603]
+== pilot s202 step 2000 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.010462, bootstrap mean -0.008601, 95% CI [-0.074535, 0.051411]
+== pilot s202 step 2000 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.003938, bootstrap mean 0.003920, 95% CI [0.001190, 0.006458]
+== pilot s202 step 2000 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.004727, bootstrap mean -0.004868, 95% CI [-0.042966, 0.034734]
+== pilot s202 step 2000 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.003520, bootstrap mean 0.003499, 95% CI [0.000757, 0.006123]
+== pilot s202 step 2000 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.000491, bootstrap mean -0.000625, 95% CI [-0.040858, 0.038942]
+== pilot s303 step 0 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.012633, bootstrap mean 0.012620, 95% CI [0.010447, 0.015040]
+== pilot s303 step 0 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.014457, bootstrap mean -0.015037, 95% CI [-0.053810, 0.019576]
+== pilot s303 step 0 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.005491, bootstrap mean -0.005467, 95% CI [-0.007777, -0.003083]
+== pilot s303 step 0 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.015765, bootstrap mean 0.015861, 95% CI [-0.029912, 0.060556]
+== pilot s303 step 0 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.005376, bootstrap mean -0.005353, 95% CI [-0.007649, -0.002968]
+== pilot s303 step 0 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.015236, bootstrap mean 0.015337, 95% CI [-0.029867, 0.058163]
+== pilot s303 step 500 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.006611, bootstrap mean 0.006570, 95% CI [0.004306, 0.009121]
+== pilot s303 step 500 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.019403, bootstrap mean -0.018718, 95% CI [-0.067812, 0.030743]
+== pilot s303 step 500 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.007126, bootstrap mean -0.007094, 95% CI [-0.009428, -0.004630]
+== pilot s303 step 500 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.030348, bootstrap mean 0.030307, 95% CI [-0.010184, 0.072634]
+== pilot s303 step 500 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.007305, bootstrap mean -0.007276, 95% CI [-0.009520, -0.004874]
+== pilot s303 step 500 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.023210, bootstrap mean 0.023281, 95% CI [-0.016490, 0.064335]
+== pilot s303 step 1000 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.002842, bootstrap mean 0.002806, 95% CI [0.000290, 0.005469]
+== pilot s303 step 1000 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.029019, bootstrap mean -0.028580, 95% CI [-0.072191, 0.014097]
+== pilot s303 step 1000 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.005351, bootstrap mean -0.005324, 95% CI [-0.007538, -0.002988]
+== pilot s303 step 1000 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.044443, bootstrap mean 0.044274, 95% CI [-0.005460, 0.092705]
+== pilot s303 step 1000 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.005933, bootstrap mean -0.005906, 95% CI [-0.008194, -0.003478]
+== pilot s303 step 1000 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.037574, bootstrap mean 0.037426, 95% CI [-0.010048, 0.082791]
+== pilot s303 step 2000 depth pred vs rand_pred
+boot22 depth (random - trained MAE): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed 0.002367, bootstrap mean 0.002310, 95% CI [-0.000470, 0.005322]
+== pilot s303 step 2000 identity pred vs rand_pred
+boot22 identity (trained - random acc): pred vs rand_pred over 64 scenes, 2000 draws, seed 20261217: observed -0.011084, bootstrap mean -0.010902, 95% CI [-0.054076, 0.030104]
+== pilot s303 step 2000 depth ctx vs rand_ctx
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed -0.004062, bootstrap mean -0.004028, 95% CI [-0.006405, -0.001612]
+== pilot s303 step 2000 identity ctx vs rand_ctx
+boot22 identity (trained - random acc): ctx vs rand_ctx over 64 scenes, 2000 draws, seed 20261217: observed 0.033414, bootstrap mean 0.033214, 95% CI [-0.020486, 0.084644]
+== pilot s303 step 2000 depth tgt vs rand_tgt
+boot22 depth (random - trained MAE): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed -0.004619, bootstrap mean -0.004589, 95% CI [-0.006974, -0.002240]
+== pilot s303 step 2000 identity tgt vs rand_tgt
+boot22 identity (trained - random acc): tgt vs rand_tgt over 64 scenes, 2000 draws, seed 20261217: observed 0.026744, bootstrap mean 0.026536, 95% CI [-0.029652, 0.077899]
