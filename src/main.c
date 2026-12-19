@@ -15,6 +15,7 @@
 #include "config.h"
 #include "dataset.h"
 #include "diag22.h"
+#include "dual.h"
 #include "evaluate.h"
 #include "probe21.h"
 #include "probe22.h"
@@ -40,7 +41,10 @@ static int usage(void) {
         "  jepa_pch probe22   --run <dir> --split <train|val|test> [--ref <dir>]         [gate G2.2]\n"
         "  jepa_pch diag22    --run <dir> [--drift-vs <dir>]                              [gate G2.2]\n"
         "  jepa_pch boot22    --csv <file> --trained <src> --random <src>\n"
-        "                     --mode <depth|identity> --range <depth range>               [gate G2.2]\n");
+        "                     --mode <depth|identity> --range <depth range>               [gate G2.2]\n"
+        "  jepa_pch train3    --config <conf> --arm <SOLO|H1|H2|H3|H4> --seed <n> --out <dir>\n"
+        "                     [--snap-root <dir> --snap-steps <k,k,...>] [--retina uniform] [gate G3]\n"
+        "  jepa_pch probe3    --run <dir> --split <train|val|test> [--fusion proj,attn]   [gate G3]\n");
     return 2;
 }
 
@@ -130,6 +134,36 @@ int main(int argc, char **argv) {
         const char *out_name = arg_value(argc, argv, "--out-name", "diag22.json");
         if (!run) return usage();
         return jp_diag22_run(run, drift, out_name);
+    }
+    if (strcmp(cmd, "train3") == 0) {
+        const char *cfg_path = arg_value(argc, argv, "--config", "configs/smoke.conf");
+        const char *arm = arg_value(argc, argv, "--arm", NULL);
+        const char *seed_s = arg_value(argc, argv, "--seed", NULL);
+        const char *out = arg_value(argc, argv, "--out", NULL);
+        const char *snap_root = arg_value(argc, argv, "--snap-root", NULL);
+        const char *snap_steps = arg_value(argc, argv, "--snap-steps", NULL);
+        const char *retina = arg_value(argc, argv, "--retina", NULL);
+        if (!arm || !seed_s || !out) return usage();
+        if (snap_root && snap_steps) {
+            long steps[32];
+            int n = 0;
+            char buf[512];
+            snprintf(buf, sizeof buf, "%s", snap_steps);
+            for (char *tok = strtok(buf, ","); tok && n < 32;
+                 tok = strtok(NULL, ","))
+                steps[n++] = strtol(tok, NULL, 10);
+            if (n == 0) return usage();
+            jp_train3_set_snapshot_plan(steps, n, snap_root);
+        }
+        if (retina) jp_train3_set_retina_override(retina);
+        return jp_train3_run(cfg_path, arm, strtoul(seed_s, NULL, 10), out);
+    }
+    if (strcmp(cmd, "probe3") == 0) {
+        const char *run = arg_value(argc, argv, "--run", NULL);
+        const char *split = arg_value(argc, argv, "--split", "val");
+        const char *fusion = arg_value(argc, argv, "--fusion", NULL);
+        if (!run) return usage();
+        return jp_probe3_run(run, split, fusion);
     }
     if (strcmp(cmd, "boot22") == 0) {
         const char *csv = arg_value(argc, argv, "--csv", NULL);

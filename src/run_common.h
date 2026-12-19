@@ -59,6 +59,15 @@ int jp_run_ensure_dataset(const jp_config *cfg, const char *config_path,
 int jp_run_load_split(const jp_config *cfg, const jp_dataset_params *dp,
                       const char *dataset_dir, int split,
                       jp_retina_mode mode, jp_split_data *out);
+/* G3: load one split's packets and sample every frame with
+ * the complementary split retina (jp_retina_sample_split).
+ * outL and outR are ordinary split-data blocks over the two
+ * disjoint halves of the polar canonical set (their token
+ * counts differ; their union is the canonical set). */
+int jp_run_load_split_halves(const jp_config *cfg,
+                             const jp_dataset_params *dp,
+                             const char *dataset_dir, int split,
+                             jp_split_data *outL, jp_split_data *outR);
 void jp_run_split_free(jp_split_data *sd);
 /* Load one split's truth files (evaluation side only). */
 int jp_run_load_truth(const jp_dataset_params *dp, const char *dataset_dir,

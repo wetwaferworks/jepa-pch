@@ -240,6 +240,121 @@ int jp_run_load_split(const jp_config *cfg, const jp_dataset_params *dp,
     return 0;
 }
 
+/* G3: one packet sampled into the two complementary halves. */
+static int load_scene_packet_halves(const char *path,
+                                    const jp_dataset_params *dp,
+                                    const jp_retina_params *rp,
+                                    jp_split_data *sdL, jp_split_data *sdR,
+                                    int s, double valid_sum[2],
+                                    double reads_sum[2]) {
+    char *buf;
+    size_t len;
+    if (jp_run_read_file(path, &buf, &len) != 0) return -1;
+    const uint32_t *hdr = (const uint32_t *)buf;
+    if (len < 24 || hdr[0] != 0x4A504B31u) { free(buf); return -1; }
+    uint32_t T = hdr[2], H = hdr[3], W = hdr[4], flags = hdr[5];
+    if ((int)T != dp->frames || (int)H != dp->height || (int)W != dp->width ||
+        !(flags & JP_PKT_FLAG_RGB)) {
+        free(buf);
+        return -1;
+    }
+    const float *rgb_all = (const float *)(buf + 24);
+    size_t need = 24 + sizeof(float) * 3u * (size_t)T * H * W;
+    if (len < need) { free(buf); return -1; }
+
+    jp_camera cam;
+    for (uint32_t t = 0; t < T; t++) {
+        jp_camera_init(&cam, (int)W, (int)H, dp->fov_deg);
+        jp_camera_trajectory(&cam, (int)t);
+        jp_retina_output outL, outR;
+        memset(&outL, 0, sizeof outL);
+        memset(&outR, 0, sizeof outR);
+        const float *frame_rgb = rgb_all + (size_t)t * 3u * H * W;
+        if (jp_retina_sample_split(frame_rgb, (int)W, (int)H, &cam, rp,
+                                   &outL, &outR) != 0) {
+            free(buf);
+            return -1;
+        }
+        jp_split_data *sds[2] = { sdL, sdR };
+        jp_retina_output *outs[2] = { &outL, &outR };
+        int bad = 0;
+        for (int h = 0; h < 2 && !bad; h++) {
+            jp_split_data *sd = sds[h];
+            jp_retina_output *out = outs[h];
+            if (s == 0 && t == 0) {
+                sd->N = out->N;
+                size_t total = (size_t)sd->n_scenes * sd->T;
+                sd->rgb = malloc(sizeof(float) * total * (size_t)out->N * 3);
+                sd->xy = malloc(sizeof(float) * total * (size_t)out->N * 2);
+                sd->ray = malloc(sizeof(float) * total * (size_t)out->N * 3);
+                sd->valid = malloc(total * (size_t)out->N);
+                if (!sd->rgb || !sd->xy || !sd->ray || !sd->valid) bad = 1;
+            }
+            if (!bad && out->N != sd->N) bad = 1;
+            if (!bad) {
+                size_t base = ((size_t)s * sd->T + t) * (size_t)sd->N;
+                memcpy(sd->rgb + base * 3, out->rgb,
+                       sizeof(float) * (size_t)out->N * 3);
+                memcpy(sd->xy + base * 2, out->sample_xy,
+                       sizeof(float) * (size_t)out->N * 2);
+                memcpy(sd->ray + base * 3, out->ray,
+                       sizeof(float) * (size_t)out->N * 3);
+                memcpy(sd->valid + base, out->valid, (size_t)out->N);
+                valid_sum[h] += out->n_valid;
+                reads_sum[h] += (double)out->pixel_reads;
+            }
+        }
+        jp_retina_output_free(&outL);
+        jp_retina_output_free(&outR);
+        if (bad) { free(buf); return -1; }
+    }
+    free(buf);
+    return 0;
+}
+
+int jp_run_load_split_halves(const jp_config *cfg,
+                             const jp_dataset_params *dp,
+                             const char *dataset_dir, int split,
+                             jp_split_data *outL, jp_split_data *outR) {
+    jp_split_data *outs[2] = { outL, outR };
+    for (int h = 0; h < 2; h++) {
+        memset(outs[h], 0, sizeof *outs[h]);
+        outs[h]->W = dp->width;
+        outs[h]->H = dp->height;
+        outs[h]->T = dp->frames;
+        outs[h]->n_scenes = dp->split_counts[split];
+        outs[h]->split = split;
+        outs[h]->taps = jp_config_get_int(cfg, "retina_taps", 3);
+    }
+    jp_retina_params rp;
+    rp.Nr = jp_config_get_int(cfg, "retina_nr", 8);
+    rp.Na = jp_config_get_int(cfg, "retina_na", 16);
+    rp.gamma = (float)jp_config_get_double(cfg, "retina_gamma", 2.0);
+    rp.R = (float)jp_config_get_double(cfg, "retina_radius", 30.0);
+    rp.gx = (float)jp_config_get_double(cfg, "gaze_x", dp->width * 0.5);
+    rp.gy = (float)jp_config_get_double(cfg, "gaze_y", dp->height * 0.5);
+    rp.taps = outL->taps;
+
+    double valid_sum[2] = { 0.0, 0.0 }, reads_sum[2] = { 0.0, 0.0 };
+    for (int s = 0; s < outL->n_scenes; s++) {
+        char path[1200];
+        snprintf(path, sizeof path, "%s/%s/scene_%06d/input/packet.bin",
+                 dataset_dir, JP_SPLIT_NAMES[split], s);
+        if (load_scene_packet_halves(path, dp, &rp, outL, outR, s,
+                                     valid_sum, reads_sum) != 0) {
+            jp_run_split_free(outL);
+            jp_run_split_free(outR);
+            return -1;
+        }
+    }
+    double frames_total = (double)outL->n_scenes * outL->T;
+    outL->valid_tokens_mean = valid_sum[0] / frames_total;
+    outL->pixel_reads_mean = reads_sum[0] / frames_total;
+    outR->valid_tokens_mean = valid_sum[1] / frames_total;
+    outR->pixel_reads_mean = reads_sum[1] / frames_total;
+    return 0;
+}
+
 void jp_run_split_free(jp_split_data *sd) {
     free(sd->rgb); free(sd->xy); free(sd->ray); free(sd->valid);
     memset(sd, 0, sizeof *sd);

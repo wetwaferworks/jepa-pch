@@ -1,0 +1,49 @@
+cc -std=c17 -O2 -Wall -Wextra -c -o build/boot22.o src/boot22.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/camera.o src/camera.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/config.o src/config.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/dataset.o src/dataset.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/diag22.o src/diag22.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/encoder.o src/encoder.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/evaluate.o src/evaluate.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/imageio.o src/imageio.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/jsonw.o src/jsonw.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/losses.o src/losses.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/nn.o src/nn.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/positional.o src/positional.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/predictor.o src/predictor.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/probe21.o src/probe21.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/probe22.o src/probe22.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/probes.o src/probes.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/render.o src/render.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/retina.o src/retina.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/rng.o src/rng.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/run_common.o src/run_common.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/scene.o src/scene.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/sha256.o src/sha256.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/teacher.o src/teacher.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/train.o src/train.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/visualize.o src/visualize.c
+cc -std=c17 -O2 -Wall -Wextra -c -o build/main.o src/main.c
+cc -std=c17 -O2 -Wall -Wextra -o jepa_pch build/boot22.o build/camera.o build/config.o build/dataset.o build/diag22.o build/encoder.o build/evaluate.o build/imageio.o build/jsonw.o build/losses.o build/nn.o build/positional.o build/predictor.o build/probe21.o build/probe22.o build/probes.o build/render.o build/retina.o build/rng.o build/run_common.o build/scene.o build/sha256.o build/teacher.o build/train.o build/visualize.o build/main.o  -lm
+cc -std=c17 -O2 -Wall -Wextra -Isrc -c -o build/test_test_g1.o tests/test_g1.c
+cc -std=c17 -O2 -Wall -Wextra -o build/test_jepa build/boot22.o build/camera.o build/config.o build/dataset.o build/diag22.o build/encoder.o build/evaluate.o build/imageio.o build/jsonw.o build/losses.o build/nn.o build/positional.o build/predictor.o build/probe21.o build/probe22.o build/probes.o build/render.o build/retina.o build/rng.o build/run_common.o build/scene.o build/sha256.o build/teacher.o build/train.o build/visualize.o build/test_test_g1.o  -lm
+cc -std=c17 -O2 -Wall -Wextra -Isrc -c -o build/test_test_g2.o tests/test_g2.c
+cc -std=c17 -O2 -Wall -Wextra -o build/test_jepa_g2 build/boot22.o build/camera.o build/config.o build/dataset.o build/diag22.o build/encoder.o build/evaluate.o build/imageio.o build/jsonw.o build/losses.o build/nn.o build/positional.o build/predictor.o build/probe21.o build/probe22.o build/probes.o build/render.o build/retina.o build/rng.o build/run_common.o build/scene.o build/sha256.o build/teacher.o build/train.o build/visualize.o build/test_test_g2.o  -lm
+cc -std=c17 -O2 -Wall -Wextra -Isrc -c -o build/test_test_g21.o tests/test_g21.c
+cc -std=c17 -O2 -Wall -Wextra -o build/test_jepa_g21 build/boot22.o build/camera.o build/config.o build/dataset.o build/diag22.o build/encoder.o build/evaluate.o build/imageio.o build/jsonw.o build/losses.o build/nn.o build/positional.o build/predictor.o build/probe21.o build/probe22.o build/probes.o build/render.o build/retina.o build/rng.o build/run_common.o build/scene.o build/sha256.o build/teacher.o build/train.o build/visualize.o build/test_test_g21.o  -lm
+cc -std=c17 -O2 -Wall -Wextra -Isrc -c -o build/test_test_g22.o tests/test_g22.c
+cc -std=c17 -O2 -Wall -Wextra -o build/test_jepa_g22 build/boot22.o build/camera.o build/config.o build/dataset.o build/diag22.o build/encoder.o build/evaluate.o build/imageio.o build/jsonw.o build/losses.o build/nn.o build/positional.o build/predictor.o build/probe21.o build/probe22.o build/probes.o build/render.o build/retina.o build/rng.o build/run_common.o build/scene.o build/sha256.o build/teacher.o build/train.o build/visualize.o build/test_test_g22.o  -lm
+./build/test_jepa
+TESTS: 16936 checks, 0 failures
+./build/test_jepa_g2
+  encoder grad check: 185 sampled, 0 bad
+  predictor grad check: 173 sampled, 0 bad
+  overfit fixture: first loss 13.537204, final 0.000025
+G2 TESTS: 206 checks, 0 failures
+./build/test_jepa_g21
+test_g21: 24 checks, 0 failures
+./build/test_jepa_g22
+boot22: source not found in build/test_g22_scenes.csv
+boot22 depth (random - trained MAE): ctx vs rand_ctx over 4 scenes, 200 draws, seed 20261217: observed 0.010000, bootstrap mean 0.010000, 95% CI [0.010000, 0.010000]
+boot22 identity (trained - random acc): ctx vs rand_ctx over 4 scenes, 200 draws, seed 20261217: observed 0.050000, bootstrap mean 0.050000, 95% CI [0.050000, 0.050000]
+test_g22: 36 checks, 0 failures
