@@ -419,7 +419,7 @@ int jp_probe3_run(const char *run_dir, const char *split_name,
     }
     int is_dual = strcmp(arm, "SOLO") != 0;
     int split_data = strcmp(sensor_mode, "complementary_split") == 0;
-    if (!arm[0] || !dataset_dir[0] || mD <= 0 || mD > 64) {
+    if (!arm[0] || !dataset_dir[0] || mD <= 0 || mD > 128) {
         fprintf(stderr, "probe3: run manifest lacks arm/dataset_dir/d_model\n");
         return 2;
     }

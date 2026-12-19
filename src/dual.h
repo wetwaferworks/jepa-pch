@@ -74,7 +74,7 @@ typedef struct {
     float tau;
 } jp_dual_config;
 
-/* D must be <= 64 (fixed-size summary scratch in the step
+/* D must be <= 128 (fixed-size summary scratch in the step
  * path; every G3 dual config uses D = 64). Hemispheres are
  * built by jp_dual_attach, which learns token counts from the
  * attached data. */

@@ -31,6 +31,7 @@
 #include "workspace.h"
 
 #define JP_DUAL_MAX_EXTRA 3   /* TSM token + comm token + meta token */
+#define JP_DUAL_MAX_D 128     /* fixed-size summary scratch bound */
 #define JP_DUAL_R_SEED_OFFSET 500001UL
 
 typedef struct {
@@ -143,7 +144,7 @@ static int hemi_init(jp_dual *du, jp_hemi *h, int side, int N) {
 jp_dual *jp_dual_create(const jp_dual_config *cfg) {
     if (!cfg || !cfg->cfg || cfg->n_hemi < 1 || cfg->n_hemi > 2)
         return NULL;
-    if (cfg->D < 1 || cfg->D > 64) return NULL;   /* summary scratch */
+    if (cfg->D < 1 || cfg->D > JP_DUAL_MAX_D) return NULL;
     jp_dual *du = calloc(1, sizeof *du);
     if (!du) return NULL;
     du->pub = *cfg;
@@ -432,7 +433,7 @@ int jp_dual_train_step(jp_dual *du, float lr, float wd, float clip,
     /* Extra context tokens per hemisphere, read BEFORE this
      * step's publications exist (workspace reads only ever see
      * sealed steps < step: the one-step delay is structural). */
-    float extras[2][JP_DUAL_MAX_EXTRA * 64];
+    float extras[2][JP_DUAL_MAX_EXTRA * JP_DUAL_MAX_D];
     int n_extra[2] = { 0, 0 };
     for (int side = 0; side < du->pub.n_hemi; side++) {
         jp_hemi *h = &du->h[side];
@@ -473,7 +474,7 @@ int jp_dual_train_step(jp_dual *du, float lr, float wd, float clip,
     /* H4: the metacognate trains on the fused latent loss,
      * fusion parameters only (hemisphere outputs are constants
      * here: stop-gradient, disclosed in dual.h). */
-    float fused_summary[64];
+    float fused_summary[JP_DUAL_MAX_D];
     int have_fused = 0;
     if (du->meta && du->pub.n_hemi == 2) {
         jp_hemi *hL = &du->h[0], *hR = &du->h[1];
@@ -532,7 +533,7 @@ int jp_dual_train_step(jp_dual *du, float lr, float wd, float clip,
         /* TSM push AFTER the update, with this pair's pooled
          * context latent and its loss as the residual. */
         if (h->tsm && rc == 0) {
-            float pooled[64];
+            float pooled[JP_DUAL_MAX_D];
             long vc = 0;
             memset(pooled, 0, sizeof pooled);
             const unsigned char *valid = jp_split_valid(du->data[side], s, t);
@@ -556,7 +557,7 @@ int jp_dual_train_step(jp_dual *du, float lr, float wd, float clip,
         if (jp_ws_begin_step(du->ws, step) != 0) return -1;
         for (int side = 0; side < du->pub.n_hemi; side++) {
             jp_hemi *h = &du->h[side];
-            float summary[64];
+            float summary[JP_DUAL_MAX_D];
             pool_masked_mean(h->pred_out, h->mask, du->Q, D, summary);
             int src = side == 0 ? JP_WS_LEFT : JP_WS_RIGHT;
             if (jp_ws_publish(du->ws, src, summary, losses[side], t) != 0)
@@ -582,7 +583,7 @@ int jp_dual_predict_pair(jp_dual *du, int side, int s, int t,
     jp_hemi *h = &du->h[side];
     const jp_split_data *sd = du->data[side];
     int D = du->D;
-    float extra[JP_DUAL_MAX_EXTRA * 64];
+    float extra[JP_DUAL_MAX_EXTRA * JP_DUAL_MAX_D];
     int n_extra = 0;
     if (h->tsm && jp_tsm_count(h->tsm) > 0) {
         jp_tsm_read_mean(h->tsm, extra);
@@ -608,7 +609,7 @@ int jp_dual_predict_pair(jp_dual *du, int side, int s, int t,
      * the TSM at each scene boundary). */
     if (h->tsm) {
         const float *ctx = ctx_out ? ctx_out : ctx_scratch;
-        float pooled[64];
+        float pooled[JP_DUAL_MAX_D];
         long vc = 0;
         memset(pooled, 0, sizeof pooled);
         const unsigned char *valid = jp_split_valid(sd, s, t);
@@ -1061,8 +1062,8 @@ int jp_train3_run(const char *config_path, const char *arm,
     int val_every = jp_config_get_int(&cfg, "val_every", 500);
     int use_tsm = jp_config_get_int(&cfg, "g3_tsm", 0);
     int tsm_capacity = jp_config_get_int(&cfg, "g3_tsm_capacity", 8);
-    if (D > 64) {
-        fprintf(stderr, "train3: dual arms require d_model <= 64\n");
+    if (D > JP_DUAL_MAX_D) {
+        fprintf(stderr, "train3: dual arms require d_model <= 128\n");
         return 2;
     }
 
