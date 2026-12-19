@@ -7,3 +7,5 @@
 __pycache__/
 /results-g22/*
 !/results-g22/.gitkeep
+/results-g22c/*
+!/results-g22c/.gitkeep

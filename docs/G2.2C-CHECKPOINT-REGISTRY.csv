@@ -1,0 +1,12 @@
+tier,seed,step,checkpoint_sha256,teacher_sha256,provenance
+smoke,401,0,40aab914347307b22b0d789fbd1839882a34aa3a83dfc4c87f9847a294218866,8c8890227e5d968e70ad9decdb6bb83802d254fe0aca61dfa8a2966fd85baf37,"train22 run results-g22c/smoke/B1-s401/run (single run, no resume)"
+smoke,401,1000,9711de9447b1a6089fa7c4a329c180a854e9809a401f96958db79f7b2a86f499,c71f0d1c5f3bd4e1acc07a7c54529b84e89bf102fd64f45738b7e9755fdc4a96,"train22 run results-g22c/smoke/B1-s401/run (single run, no resume)"
+smoke,509,0,cda1236130e2209f01ef9a455371b7eadcefcdea3527575ff0f35f5c2533b8da,f28647028ffc5b6fd10825fa5aefb76eb26ea54d4e1550d1dc95881c54973649,"train22 run results-g22c/smoke/B1-s509/run (single run, no resume)"
+smoke,509,1000,11b84c33a8facc03f8032a04a4c3f83a1edd3e2760a3117da0758ef2eb7dae3c,bd011fc6e39a0a97275583456a59d397fa7b8f3c5f6287f4e007b641f894815a,"train22 run results-g22c/smoke/B1-s509/run (single run, no resume)"
+smoke,613,0,600c40b49d449865419a42f96bb5a56543a256ec7eaf21244b8d7676ded30c48,aae0e808b45cd5239c8e5b22993479120276b5456a9631d392cb897044cf7589,"train22 run results-g22c/smoke/B1-s613/run (single run, no resume)"
+smoke,613,1000,430188c99db741d6503bdb8e06ec1f57981540df81a047797d527494593caa78,5dc1d5a8bc7c2c8a561f0e04892653b64114251e9d2bda097d38186438c94115,"train22 run results-g22c/smoke/B1-s613/run (single run, no resume)"
+smoke,727,0,a9b4e3d4b9e3bb7f965be540dbabd169d0e8e7abdd8d0e4e5c79eafa06cc974e,f57c1b1851e73684584750d42dd5dcaf18179931dedc0623ee79b95197fe9735,"train22 run results-g22c/smoke/B1-s727/run (single run, no resume)"
+smoke,727,1000,51a8aad192905894e27f1d9c83f1f02395f38beda82d8f773c1f81e2d13e177d,b51e1e68ff87827847257d64148fb814307a6ad7e646c4998be01586dfb26ef4,"train22 run results-g22c/smoke/B1-s727/run (single run, no resume)"
+smoke,829,0,60e07f6e9d31c04ed6a5f3c2d665c7397a2892b25d3c6ab5cfa4a9935edbdc10,900785bee07e72e6a223869af517273692158cc98893ec5073197752844c833a,"train22 run results-g22c/smoke/B1-s829/run (single run, no resume)"
+smoke,829,1000,574e6e3a7b090f928558db4977c8bdafa823f5595669d8af5ac93d5a02f423bc,4b62be408499553711b40a150eafb0bc2e22f34bc76fa7fa068819cb58d29fe4,"train22 run results-g22c/smoke/B1-s829/run (single run, no resume)"
+
